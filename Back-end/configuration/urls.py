@@ -10,7 +10,7 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 
-
+#
 @require_GET
 def health_check(request):
     return JsonResponse({"status": "ok"})
