@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       component:
-        description: "Composant à tester et déployer"
+        description: "Composant a tester et deployer"
         required: true
         default: "all"
         type: choice
@@ -27,28 +27,31 @@ permissions:
   contents: read
 
 jobs:
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 0. DÉTECTION DES MODIFICATIONS (Change Detection / Path Filtering)
-  # ═══════════════════════════════════════════════════════════════════════════
   detect-changes:
     name: Detect Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       backend_py: ${{ steps.resolve.outputs.backend_py }}
       backend_docker: ${{ steps.resolve.outputs.backend_docker }}
       backend_deploy: ${{ steps.resolve.outputs.backend_deploy }}
-      django_test_targets: ${{ steps.resolve.outputs.django_test_targets }}
       frontend_code: ${{ steps.resolve.outputs.frontend_code }}
       frontend_deploy: ${{ steps.resolve.outputs.frontend_deploy }}
       infra: ${{ steps.resolve.outputs.infra }}
+      django_test_targets: ${{ steps.resolve.outputs.django_test_targets }}
+      run_security: ${{ steps.resolve.outputs.run_security }}
+      run_iac: ${{ steps.resolve.outputs.run_iac }}
+      is_main_deploy: ${{ steps.resolve.outputs.is_main_deploy }}
+      can_deploy_backend: ${{ steps.resolve.outputs.can_deploy_backend }}
+      can_deploy_frontend: ${{ steps.resolve.outputs.can_deploy_frontend }}
+
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 2
 
-      - name: Filter changed paths
-        uses: dorny/paths-filter@v3
+      - name: Filtrer les chemins modifies
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad  # v3
         id: filter
         with:
           filters: |
@@ -78,31 +81,20 @@ jobs:
               - '.github/workflows/terraform-infra.yml'
               - '.github/scripts/manage_ec2.sh'
 
-      - name: Resolve targets
+      - name: Resoudre les cibles d execution
         id: resolve
+        shell: bash
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             if [ "${{ inputs.component }}" = "backend" ]; then
-              echo "backend_py=true" >> "$GITHUB_OUTPUT"
-              echo "backend_docker=true" >> "$GITHUB_OUTPUT"
-              echo "backend_deploy=true" >> "$GITHUB_OUTPUT"
-              echo "frontend_code=false" >> "$GITHUB_OUTPUT"
-              echo "frontend_deploy=false" >> "$GITHUB_OUTPUT"
-              echo "infra=true" >> "$GITHUB_OUTPUT"
+              B_PY="true"; B_DOCKER="true"; B_DEPLOY="true"
+              F_CODE="false"; F_DEPLOY="false"; INFRA="true"
             elif [ "${{ inputs.component }}" = "frontend" ]; then
-              echo "backend_py=false" >> "$GITHUB_OUTPUT"
-              echo "backend_docker=false" >> "$GITHUB_OUTPUT"
-              echo "backend_deploy=false" >> "$GITHUB_OUTPUT"
-              echo "frontend_code=true" >> "$GITHUB_OUTPUT"
-              echo "frontend_deploy=true" >> "$GITHUB_OUTPUT"
-              echo "infra=true" >> "$GITHUB_OUTPUT"
+              B_PY="false"; B_DOCKER="false"; B_DEPLOY="false"
+              F_CODE="true"; F_DEPLOY="true"; INFRA="true"
             else
-              echo "backend_py=true" >> "$GITHUB_OUTPUT"
-              echo "backend_docker=true" >> "$GITHUB_OUTPUT"
-              echo "backend_deploy=true" >> "$GITHUB_OUTPUT"
-              echo "frontend_code=true" >> "$GITHUB_OUTPUT"
-              echo "frontend_deploy=true" >> "$GITHUB_OUTPUT"
-              echo "infra=true" >> "$GITHUB_OUTPUT"
+              B_PY="true"; B_DOCKER="true"; B_DEPLOY="true"
+              F_CODE="true"; F_DEPLOY="true"; INFRA="true"
             fi
             echo "django_test_targets=" >> "$GITHUB_OUTPUT"
           else
@@ -113,25 +105,18 @@ jobs:
             F_K8S="${{ steps.filter.outputs.frontend_k8s }}"
             INFRA="${{ steps.filter.outputs.infra }}"
 
-            echo "backend_py=${B_PY}" >> "$GITHUB_OUTPUT"
-            echo "backend_docker=${B_DOCKER}" >> "$GITHUB_OUTPUT"
-            echo "infra=${INFRA}" >> "$GITHUB_OUTPUT"
-
             if [ "$B_DOCKER" = "true" ] || [ "$B_K8S" = "true" ]; then
-              echo "backend_deploy=true" >> "$GITHUB_OUTPUT"
+              B_DEPLOY="true"
             else
-              echo "backend_deploy=false" >> "$GITHUB_OUTPUT"
+              B_DEPLOY="false"
             fi
-
-            echo "frontend_code=${F_CODE}" >> "$GITHUB_OUTPUT"
 
             if [ "$F_CODE" = "true" ] || [ "$F_K8S" = "true" ]; then
-              echo "frontend_deploy=true" >> "$GITHUB_OUTPUT"
+              F_DEPLOY="true"
             else
-              echo "frontend_deploy=false" >> "$GITHUB_OUTPUT"
+              F_DEPLOY="false"
             fi
 
-            # Détermination ciblée des tests Django
             if [ "${{ github.ref }}" = "refs/heads/main" ]; then
               echo "django_test_targets=" >> "$GITHUB_OUTPUT"
             else
@@ -150,24 +135,78 @@ jobs:
                     TARGETS+=("$APP")
                   fi
                 done
-
-                if [ ${#TARGETS[@]} -gt 0 ]; then
-                  echo "django_test_targets=${TARGETS[*]}" >> "$GITHUB_OUTPUT"
-                else
-                  echo "django_test_targets=" >> "$GITHUB_OUTPUT"
-                fi
+                echo "django_test_targets=${TARGETS[*]}" >> "$GITHUB_OUTPUT"
               fi
             fi
           fi
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 1. GESTION DE L'INFRASTRUCTURE TERRAFORM (IaC - Infrastructure as Code)
-  # ═══════════════════════════════════════════════════════════════════════════
+          echo "backend_py=${B_PY}" >> "$GITHUB_OUTPUT"
+          echo "backend_docker=${B_DOCKER}" >> "$GITHUB_OUTPUT"
+          echo "backend_deploy=${B_DEPLOY}" >> "$GITHUB_OUTPUT"
+          echo "frontend_code=${F_CODE}" >> "$GITHUB_OUTPUT"
+          echo "frontend_deploy=${F_DEPLOY}" >> "$GITHUB_OUTPUT"
+          echo "infra=${INFRA}" >> "$GITHUB_OUTPUT"
+
+          if [ "$B_PY" = "true" ] || [ "$F_CODE" = "true" ] || [ "$INFRA" = "true" ]; then
+            echo "run_security=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_security=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          IS_MAIN_DEPLOY=false
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+              IS_MAIN_DEPLOY=true
+            fi
+          fi
+          echo "is_main_deploy=${IS_MAIN_DEPLOY}" >> "$GITHUB_OUTPUT"
+
+          if [ "$IS_MAIN_DEPLOY" = "true" ] && ([ "$B_DEPLOY" = "true" ] || [ "$F_DEPLOY" = "true" ] || [ "$INFRA" = "true" ]); then
+            echo "run_iac=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_iac=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "$IS_MAIN_DEPLOY" = "true" ] && [ "$B_DEPLOY" = "true" ]; then
+            echo "can_deploy_backend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "can_deploy_backend=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "$IS_MAIN_DEPLOY" = "true" ] && [ "$F_DEPLOY" = "true" ]; then
+            echo "can_deploy_frontend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "can_deploy_frontend=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  security-trivy:
+    name: Security Scan (Trivy)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.run_security == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - name: Scan du code et des dependances
+        uses: ./.github/actions/trivy-scan
+        with:
+          scan-type: fs
+          target: .
+          name: trivy-security-report
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          exit-code: ${{ vars.TRIVY_EXIT_CODE || '0' }}
+
   iac:
     name: "Infrastructure as Code"
     uses: ./.github/workflows/terraform-infra.yml
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && (needs.detect-changes.outputs.backend_deploy == 'true' || needs.detect-changes.outputs.frontend_deploy == 'true' || needs.detect-changes.outputs.infra == 'true')
-    needs: detect-changes
+    needs: [detect-changes, security-trivy]
+    if: always() && !cancelled() && (needs.security-trivy.result == 'success' || needs.security-trivy.result == 'skipped') && needs.detect-changes.outputs.run_iac == 'true'
     with:
       aws_region: "eu-north-1"
       instance_id: "i-06299e2b1578249f2"
@@ -179,85 +218,12 @@ jobs:
       AWS_TF_STATE_BUCKET: ${{ secrets.AWS_TF_STATE_BUCKET }}
       STATIC_IP: ${{ secrets.AWS_EC2_IP }}
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 1b. ANALYSE DE SÉCURITÉ TRIVY (Code Source & Dépendances)
-  # ═══════════════════════════════════════════════════════════════════════════
-  security-trivy:
-    name: Security Scan (Trivy)
-    needs: detect-changes
-    if: needs.detect-changes.outputs.backend_py == 'true' || needs.detect-changes.outputs.frontend_code == 'true' || needs.detect-changes.outputs.infra == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Run Trivy vulnerability scanner (Source Code & Dependencies)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          scanners: 'vuln,secret,misconfig'
-          format: 'table'
-          output: 'trivy-report.txt'
-          severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0'
-
-      - name: Run Trivy scanner (SARIF output for GitHub Security tab)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
-        if: always()
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          scanners: 'vuln,secret,misconfig'
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-          severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0'
-
-      - name: Upload SARIF report to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        continue-on-error: true
-        with:
-          sarif_file: 'trivy-results.sarif'
-
-      - name: Publish Trivy Summary to GitHub Actions
-        if: always()
-        run: |
-          echo "##  Rapport de Sécurité Trivy (Code Source & Dépendances)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          if [ -s trivy-report.txt ]; then
-            echo '```' >> $GITHUB_STEP_SUMMARY
-            cat trivy-report.txt >> $GITHUB_STEP_SUMMARY
-            echo '```' >> $GITHUB_STEP_SUMMARY
-          else
-            echo " **Aucune vulnérabilité critique ou élevée détectée dans le code source et les dépendances.**" >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: Upload Trivy Report Artifact
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: trivy-security-report
-          path: |
-            trivy-report.txt
-            trivy-results.sarif
-          retention-days: 7
-
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 2. BRANCHE BACKEND (Tests, Qualité, Conteneurisation & Déploiement)
-  # ═══════════════════════════════════════════════════════════════════════════
   backend-tests:
     name: Backend Tests
     needs: [detect-changes, iac]
-    if: always() && needs.detect-changes.outputs.backend_py == 'true' && (needs.iac.result == 'success' || needs.iac.result == 'skipped')
+    if: always() && !cancelled() && needs.detect-changes.outputs.backend_py == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       postgres:
@@ -289,31 +255,16 @@ jobs:
 
     defaults:
       run:
-        working-directory: ./Back-end/configuration
+        working-directory: Back-end/configuration
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: ./.github/actions/setup-backend
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: 'pip'
-          cache-dependency-path: |
-            ./Back-end/configuration/requirements.txt
-            ./Back-end/configuration/requirements-test.txt
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r requirements-test.txt
-
-      - name: Check Django configuration
+      - name: Verifier la configuration Django
         run: python manage.py check
 
-      - name: Run Pytest and generate coverage
+      - name: Executer Pytest et mesurer la couverture
         env:
           TARGETS: ${{ needs.detect-changes.outputs.django_test_targets }}
         run: |
@@ -324,21 +275,18 @@ jobs:
           fi
           test -f coverage.xml || (echo "ERREUR: coverage.xml non genere" && exit 1)
 
-      - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: coverage-report
           path: Back-end/configuration/coverage.xml
           retention-days: 1
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 2b. TESTS D'API AUTOMATISÉS (Newman / Postman) - Exécutés après Backend Tests
-  # ═══════════════════════════════════════════════════════════════════════════
   backend-api-tests:
     name: Backend API Tests
-    needs: [detect-changes, backend-tests]
+    needs: [backend-tests]
     if: needs.backend-tests.result == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       postgres:
@@ -370,44 +318,27 @@ jobs:
 
     defaults:
       run:
-        working-directory: ./Back-end/configuration
+        working-directory: Back-end/configuration
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: ./.github/actions/setup-backend
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
         with:
-          python-version: '3.11'
-          cache: 'pip'
-          cache-dependency-path: |
-            ./Back-end/configuration/requirements.txt
-            ./Back-end/configuration/requirements-test.txt
+          node-version: "20"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r requirements-test.txt
-
-      - name: Setup Node.js for Newman
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install Newman & Reporters
+      - name: Installer Newman
         run: npm install -g newman newman-reporter-htmlextra
 
-      - name: Start Django server and run Newman API Tests
+      - name: Executer les tests Newman API
         run: |
           python manage.py migrate
           python manage.py seed_api_test_data
           python manage.py runserver 127.0.0.1:8000 &
-          echo "Attente de la disponibilite de l'API..."
+          echo "Attente de l'API..."
           for i in {1..20}; do
             if curl -sf "http://127.0.0.1:8000/api/health/" | grep -q "ok"; then
-              echo "[OK] API locale operationnelle !"
+              echo "[OK] API prete"
               break
             fi
             sleep 1
@@ -418,12 +349,11 @@ jobs:
             --reporter-htmlextra-export newman-report.html \
             --reporter-json-export newman-run.json
 
-      - name:  API Test Summary 
+      - name: Generer le resume des tests API
         if: always()
         run: python ../../.github/scripts/generate_newman_summary.py newman-run.json
 
-      - name: Upload Newman API report
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with:
           name: newman-api-report
@@ -435,181 +365,113 @@ jobs:
   backend-quality:
     name: SonarQube Quality Gate
     needs: [detect-changes, backend-tests]
-    if: needs.detect-changes.outputs.backend_py == 'true'
+    if: needs.detect-changes.outputs.backend_py == 'true' && (needs.backend-tests.result == 'success' || needs.backend-tests.result == 'skipped')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0
 
-      - name: Cache SonarQube
-        uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: ~/.sonar/cache
-          key: ${{ runner.os }}-sonar-${{ hashFiles('Back-end/configuration/requirements.txt', 'Back-end/configuration/requirements-test.txt') }}
+          key: ${{ runner.os }}-sonar-${{ hashFiles('Back-end/configuration/requirements*.txt') }}
           restore-keys: ${{ runner.os }}-sonar-
 
-      - name: Download coverage report
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@6b208ae046db98c579e8a3aa621ab581ff575935  # v4
         continue-on-error: true
         with:
           name: coverage-report
           path: Back-end/configuration/
 
-      - name: Run SonarQube analysis
-        uses: SonarSource/sonarqube-scan-action@v5
+      - name: Analyse SonarQube
+        uses: SonarSource/sonarqube-scan-action@2f77a1ec69fb1d595b06f35ab27e97605bdef703  # v5
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
         with:
-          projectBaseDir: ./Back-end/configuration
+          projectBaseDir: Back-end/configuration
           args: >-
             -Dsonar.scm.revision=${{ github.sha }}
             -Dsonar.python.version=3.11
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 2d. ANALYSE DE SÉCURITÉ DE L'IMAGE DOCKER (Trivy Image Scan)
-  # ═══════════════════════════════════════════════════════════════════════════
-  docker-image-scan:
-    name: Docker Image Security Scan (Trivy)
+  backend-docker:
+    name: Backend Docker Build & Publish
     needs: [detect-changes, backend-tests, backend-api-tests, backend-quality]
-    if: needs.detect-changes.outputs.backend_docker == 'true'
+    if: always() && !cancelled() && needs.detect-changes.outputs.backend_docker == 'true' && !contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       security-events: write
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Docker image locally (no push)
-        uses: docker/build-push-action@v6
+      - name: Build local de l'image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
         with:
-          context: ./Back-end/configuration
-          file: ./Back-end/configuration/Dockerfile
+          context: Back-end/configuration
+          file: Back-end/configuration/Dockerfile
           load: true
-          tags: immobilier-drf:${{ github.sha }}
+          push: false
+          tags: immobilier-drf:local-${{ github.sha }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
 
-      - name: Run Trivy vulnerability scanner on Docker image
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
+      - name: Scan de securite Trivy
+        uses: ./.github/actions/trivy-scan
         with:
-          image-ref: 'immobilier-drf:${{ github.sha }}'
-          scan-type: 'image'
-          format: 'table'
-          output: 'trivy-docker-report.txt'
-          severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0'
+          scan-type: image
+          target: immobilier-drf:local-${{ github.sha }}
+          name: docker-backend-image
+          severity: CRITICAL,HIGH
+          exit-code: ${{ vars.TRIVY_EXIT_CODE || '1' }}
 
-      - name: Run Trivy scanner (SARIF output for GitHub Security tab)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
-        if: always()
-        with:
-          image-ref: 'immobilier-drf:${{ github.sha }}'
-          scan-type: 'image'
-          format: 'sarif'
-          output: 'trivy-docker-results.sarif'
-          severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0'
-
-      - name: Upload SARIF report to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        continue-on-error: true
-        with:
-          sarif_file: 'trivy-docker-results.sarif'
-          category: 'docker-image-backend'
-
-      - name: Publish Docker Scan Summary to GitHub Actions
-        if: always()
-        run: |
-          echo "##  Rapport de Sécurité Trivy (Image Docker)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          if [ -s trivy-docker-report.txt ]; then
-            echo '```' >> $GITHUB_STEP_SUMMARY
-            cat trivy-docker-report.txt >> $GITHUB_STEP_SUMMARY
-            echo '```' >> $GITHUB_STEP_SUMMARY
-          else
-            echo " **Aucune vulnérabilité critique ou élevée détectée dans l'image Docker.**" >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: Upload Trivy Docker Report Artifact
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: trivy-docker-image-report
-          path: |
-            trivy-docker-report.txt
-            trivy-docker-results.sarif
-          retention-days: 7
-
-  backend-docker:
-    name: Backend Docker Publish
-    needs: [detect-changes, backend-tests, backend-api-tests, backend-quality, docker-image-scan]
-    if: needs.detect-changes.outputs.backend_docker == 'true'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Docker Hub
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # v3
+        if: needs.detect-changes.outputs.is_main_deploy == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./Back-end/configuration
-          file: ./Back-end/configuration/Dockerfile
-          push: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:${{ github.sha }}
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
+      - name: Tag et push Docker Hub
+        if: needs.detect-changes.outputs.is_main_deploy == 'true'
+        shell: bash
+        run: |
+          docker tag immobilier-drf:local-${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:latest
+          docker tag immobilier-drf:local-${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:${{ github.sha }}
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:latest
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:${{ github.sha }}
 
   deploy-backend:
     name: Deploy Backend
-    needs: [detect-changes, backend-quality, backend-docker, iac]
-    if: always() && needs.detect-changes.outputs.backend_deploy == 'true' && (needs.backend-docker.result == 'success' || needs.backend-docker.result == 'skipped') && (needs.backend-quality.result == 'success' || needs.backend-quality.result == 'skipped') && needs.iac.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    needs: [detect-changes, backend-docker, backend-quality, iac]
+    if: always() && !cancelled() && needs.detect-changes.outputs.can_deploy_backend == 'true' && needs.iac.result == 'success' && !contains(needs.*.result, 'failure')
     concurrency:
       group: aws-ec2-deployment
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
-      - name: Resolve EC2 IP address
+      - name: Resoudre IP EC2
         id: resolve_ip
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ secrets.AWS_REGION || 'eu-north-1' }}
-          AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
-          STATIC_IP: ${{ secrets.AWS_EC2_IP }}
-          PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
-        run: bash .github/scripts/resolve_ip.sh
+        uses: ./.github/actions/resolve-ip
+        with:
+          aws_access_key_id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws_secret_access_key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws_region: ${{ secrets.AWS_REGION || 'eu-north-1' }}
+          aws_instance_id: ${{ secrets.AWS_INSTANCE_ID }}
+          static_ip: ${{ secrets.AWS_EC2_IP }}
+          prev_ip: ${{ needs.iac.outputs.ec2_ip }}
 
-      - name: Copy Kubernetes manifests to EC2
-        uses: appleboy/scp-action@v0.1.7
+      - name: Copier les manifestes k8s
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634  # v0.1.7
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
           username: ubuntu
@@ -619,8 +481,8 @@ jobs:
           strip_components: 1
           overwrite: true
 
-      - name: Deploy backend to AWS
-        uses: appleboy/ssh-action@v1.0.3
+      - name: Deployer sur Kubernetes
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262  # v1.0.3
         env:
           DB_HOST: ${{ secrets.AWS_RDS_ENDPOINT }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
@@ -641,214 +503,130 @@ jobs:
           envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, AWS_EC2_IP, ENABLE_HPA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL
           script: bash /home/ubuntu/k8s/deploy-backend.sh
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 3. BRANCHE FRONTEND (100% Indépendante, après initialisation de l'IaC)
-  # ═══════════════════════════════════════════════════════════════════════════
   frontend-build:
     name: Frontend Build
     needs: [detect-changes, iac]
-    if: always() && needs.detect-changes.outputs.frontend_code == 'true' && (needs.iac.result == 'success' || needs.iac.result == 'skipped')
+    if: always() && !cancelled() && needs.detect-changes.outputs.frontend_code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     defaults:
       run:
-        working-directory: ./Front
+        working-directory: Front
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
-      - name: Enable pnpm via Corepack
+      - name: Activer pnpm
         run: corepack enable pnpm
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
         with:
-          node-version: '20'
-          cache: 'pnpm'
-          cache-dependency-path: './Front/pnpm-lock.yaml'
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: Front/pnpm-lock.yaml
 
-      - name: Cache Next.js
-        uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
-          path: ./Front/.next/cache
-          key: ${{ runner.os }}-nextjs-${{ hashFiles('./Front/pnpm-lock.yaml') }}-${{ hashFiles('./Front/**/*.ts', './Front/**/*.tsx') }}
+          path: Front/.next/cache
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('Front/pnpm-lock.yaml') }}-${{ hashFiles('Front/**/*.ts', 'Front/**/*.tsx') }}
           restore-keys: |
-            ${{ runner.os }}-nextjs-${{ hashFiles('./Front/pnpm-lock.yaml') }}-
+            ${{ runner.os }}-nextjs-${{ hashFiles('Front/pnpm-lock.yaml') }}-
 
-      - name: Install dependencies
+      - name: Installer les dependances
         run: pnpm install --frozen-lockfile
 
-      - name: Build Next.js
+      - name: Compiler Next.js
         run: pnpm run build
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 3b. ANALYSE DE SÉCURITÉ DE L'IMAGE DOCKER FRONTEND (Trivy Image Scan)
-  # ═══════════════════════════════════════════════════════════════════════════
-  frontend-docker-scan:
-    name: Frontend Docker Image Security Scan (Trivy)
+  frontend-docker:
+    name: Frontend Docker Build & Publish
     needs: [detect-changes, frontend-build, iac]
-    if: always() && needs.detect-changes.outputs.frontend_code == 'true' && (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') && (needs.iac.result == 'success' || needs.iac.result == 'skipped')
+    if: always() && !cancelled() && needs.detect-changes.outputs.frontend_code == 'true' && !contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       security-events: write
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
-      - name: Resolve EC2 IP address
+      - name: Resoudre IP EC2
         id: resolve_ip
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ secrets.AWS_REGION || 'eu-north-1' }}
-          AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
-          STATIC_IP: ${{ secrets.AWS_EC2_IP }}
-          PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
-        run: bash .github/scripts/resolve_ip.sh
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Frontend Docker image locally (no push)
-        uses: docker/build-push-action@v6
+        uses: ./.github/actions/resolve-ip
         with:
-          context: ./Front
-          file: ./Front/Dockerfile
+          aws_access_key_id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws_secret_access_key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws_region: ${{ secrets.AWS_REGION || 'eu-north-1' }}
+          aws_instance_id: ${{ secrets.AWS_INSTANCE_ID }}
+          static_ip: ${{ secrets.AWS_EC2_IP }}
+          prev_ip: ${{ needs.iac.outputs.ec2_ip }}
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3
+
+      - name: Build local de l'image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
+        with:
+          context: Front
+          file: Front/Dockerfile
           load: true
-          tags: login-page-immobilier:${{ github.sha }}
-          build-args: |
-            NEXT_PUBLIC_API_URL=http://${{ steps.resolve_ip.outputs.ec2_ip }}:8000/api
+          push: false
+          tags: login-page-immobilier:local-${{ github.sha }}
+          build-args: NEXT_PUBLIC_API_URL=http://${{ steps.resolve_ip.outputs.ec2_ip }}:8000/api
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
-      - name: Run Trivy vulnerability scanner on Frontend Docker image
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
+      - name: Scan de securite Trivy
+        uses: ./.github/actions/trivy-scan
         with:
-          image-ref: 'login-page-immobilier:${{ github.sha }}'
-          scan-type: 'image'
-          format: 'table'
-          output: 'trivy-frontend-report.txt'
-          severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0'
+          scan-type: image
+          target: login-page-immobilier:local-${{ github.sha }}
+          name: docker-frontend-image
+          severity: CRITICAL,HIGH
+          exit-code: ${{ vars.TRIVY_EXIT_CODE || '1' }}
 
-      - name: Run Trivy scanner (SARIF output for GitHub Security tab)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
-        if: always()
-        with:
-          image-ref: 'login-page-immobilier:${{ github.sha }}'
-          scan-type: 'image'
-          format: 'sarif'
-          output: 'trivy-frontend-results.sarif'
-          severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0'
-
-      - name: Upload SARIF report to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        continue-on-error: true
-        with:
-          sarif_file: 'trivy-frontend-results.sarif'
-          category: 'docker-image-frontend'
-
-      - name: Publish Frontend Docker Scan Summary to GitHub Actions
-        if: always()
-        run: |
-          echo "## 🛡️ Rapport de Sécurité Trivy (Image Docker Frontend)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          if [ -s trivy-frontend-report.txt ]; then
-            echo '```' >> $GITHUB_STEP_SUMMARY
-            cat trivy-frontend-report.txt >> $GITHUB_STEP_SUMMARY
-            echo '```' >> $GITHUB_STEP_SUMMARY
-          else
-            echo "✅ **Aucune vulnérabilité critique ou élevée détectée dans l'image Docker Frontend.**" >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: Upload Trivy Frontend Docker Report Artifact
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: trivy-docker-frontend-report
-          path: |
-            trivy-frontend-report.txt
-            trivy-frontend-results.sarif
-          retention-days: 7
-
-  frontend-docker:
-    name: Frontend Docker Publish
-    needs: [detect-changes, frontend-build, iac, frontend-docker-scan]
-    if: always() && needs.detect-changes.outputs.frontend_code == 'true' && (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') && (needs.iac.result == 'success' || needs.iac.result == 'skipped') && needs.frontend-docker-scan.result == 'success'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Resolve EC2 IP address
-        id: resolve_ip
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ secrets.AWS_REGION || 'eu-north-1' }}
-          AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
-          STATIC_IP: ${{ secrets.AWS_EC2_IP }}
-          PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
-        run: bash .github/scripts/resolve_ip.sh
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Docker Hub
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # v3
+        if: needs.detect-changes.outputs.is_main_deploy == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./Front
-          file: ./Front/Dockerfile
-          push: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:${{ github.sha }}
-          build-args: |
-            NEXT_PUBLIC_API_URL=http://${{ steps.resolve_ip.outputs.ec2_ip }}:8000/api
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
+      - name: Tag et push Docker Hub
+        if: needs.detect-changes.outputs.is_main_deploy == 'true'
+        shell: bash
+        run: |
+          docker tag login-page-immobilier:local-${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:latest
+          docker tag login-page-immobilier:local-${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:${{ github.sha }}
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:latest
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:${{ github.sha }}
 
   deploy-frontend:
     name: Deploy Frontend
     needs: [detect-changes, frontend-docker, iac]
-    if: always() && needs.detect-changes.outputs.frontend_deploy == 'true' && (needs.frontend-docker.result == 'success' || needs.frontend-docker.result == 'skipped') && needs.iac.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    if: always() && !cancelled() && needs.detect-changes.outputs.can_deploy_frontend == 'true' && needs.iac.result == 'success' && !contains(needs.*.result, 'failure')
     concurrency:
       group: aws-ec2-deployment
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
-      - name: Resolve EC2 IP address
+      - name: Resoudre IP EC2
         id: resolve_ip
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ secrets.AWS_REGION || 'eu-north-1' }}
-          AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
-          STATIC_IP: ${{ secrets.AWS_EC2_IP }}
-          PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
-        run: bash .github/scripts/resolve_ip.sh
+        uses: ./.github/actions/resolve-ip
+        with:
+          aws_access_key_id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws_secret_access_key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws_region: ${{ secrets.AWS_REGION || 'eu-north-1' }}
+          aws_instance_id: ${{ secrets.AWS_INSTANCE_ID }}
+          static_ip: ${{ secrets.AWS_EC2_IP }}
+          prev_ip: ${{ needs.iac.outputs.ec2_ip }}
 
-      - name: Copy Kubernetes manifests to EC2
-        uses: appleboy/scp-action@v0.1.7
+      - name: Copier les manifestes k8s
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634  # v0.1.7
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
           username: ubuntu
@@ -858,8 +636,8 @@ jobs:
           strip_components: 1
           overwrite: true
 
-      - name: Deploy frontend to AWS
-        uses: appleboy/ssh-action@v1.0.3
+      - name: Deployer sur Kubernetes
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262  # v1.0.3
         env:
           DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:${{ needs.frontend-docker.result == 'success' && github.sha || 'latest' }}
         with:
