@@ -42,7 +42,7 @@ on:
 
 jobs:
   manage-infrastructure:
-    name: "EC2 Lifecycle & Terraform"
+    name: "EC2 Terraform"
     concurrency:
       group: aws-ec2-deployment
       cancel-in-progress: false
