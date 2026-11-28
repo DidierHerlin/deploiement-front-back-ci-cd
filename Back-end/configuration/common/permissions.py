@@ -12,7 +12,7 @@ class EstGestionnaire(BasePermission):
             and request.user.role in ROLES_GESTION
         )
 
-
+#
 class EstGestionnaireOuLectureSeule(BasePermission):
     def has_permission(self, request, view):
         if not (request.user and request.user.is_authenticated):
