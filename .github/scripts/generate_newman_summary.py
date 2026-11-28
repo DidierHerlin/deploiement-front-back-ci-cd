@@ -163,7 +163,7 @@ def generate_summary(json_path: str, summary_path: str):
     all_ok = failed_req == 0 and failed_assert == 0
     pct = round(100 * passed_assert / total_assert) if total_assert else 0
 
-    lines = ["## Résumé des tests d'API (Newman / Postman)", ""]
+    lines = ["## Test API", ""]
     lines += build_headline(rows, total_assert, failed_assert, duration)
     lines += [
         "",
