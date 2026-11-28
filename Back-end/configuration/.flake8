@@ -1,0 +1,27 @@
+[flake8]
+max-line-length = 120
+max-complexity = 15
+exclude =
+    .git,
+    __pycache__,
+    */migrations/*,
+    venv,
+    .venv,
+    media,
+    static,
+    scratch,
+    build,
+    dist,
+    .pytest_cache
+
+# E203 : whitespace before ':' (incompatible avec PEP 8 slicing moderne / Black)
+# W503 : line break before binary operator (standard PEP 8 moderne)
+extend-ignore =
+    E203,
+    W503
+
+per-file-ignores =
+    # Les fichiers __init__.py exportent les modules sans les consommer localement
+    __init__.py: F401
+    # settings.py contient des configurations et imports dynamiques
+    settings.py: E402

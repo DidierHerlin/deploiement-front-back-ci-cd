@@ -1,11 +1,11 @@
+import logging
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from django.db import transaction
-from django.db.models import Sum, Count, Q
+from django.db.models import Sum
 from django.utils import timezone
-from django.http import FileResponse, Http404
 from .models import Paiement, DemandePaiement
 from .serializers import (
     PaiementSerializer,
@@ -16,8 +16,10 @@ from .permissions import PaiementPermission, DemandePaiementPermission
 from utilisateur.models import Utilisateur
 from contrats.models import Contrat
 from common.mixins import RoleScopedQuerySetMixin
-from common.utils import formater_montant_ar, defer_bien_photos
+from common.utils import defer_bien_photos
 from .utils import generate_quittance_pdf   # <-- IMPORTANT
+
+logger = logging.getLogger(__name__)
 
 
 class PaiementPagination(PageNumberPagination):
@@ -402,7 +404,6 @@ class DemandePaiementViewSet(viewsets.ModelViewSet):
                 {"error": "Seul un locataire peut consulter ses factures éligibles."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        from contrats.models import Contrat
 
         contrats = Contrat.objects.filter(
             locataire__user=user,
