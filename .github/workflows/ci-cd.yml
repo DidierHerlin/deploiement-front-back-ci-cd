@@ -180,6 +180,77 @@ jobs:
       STATIC_IP: ${{ secrets.AWS_EC2_IP }}
 
   # ═══════════════════════════════════════════════════════════════════════════
+  # 1b. ANALYSE DE SÉCURITÉ TRIVY (Code Source & Dépendances)
+  # ═══════════════════════════════════════════════════════════════════════════
+  security-trivy:
+    name: Security Scan (Trivy)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.backend_py == 'true' || needs.detect-changes.outputs.frontend_code == 'true' || needs.detect-changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scanner (Source Code & Dependencies)
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          format: 'table'
+          output: 'trivy-report.txt'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Run Trivy scanner (SARIF output for GitHub Security tab)
+        uses: aquasecurity/trivy-action@0.29.0
+        if: always()
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Upload SARIF report to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        continue-on-error: true
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+      - name: Publish Trivy Summary to GitHub Actions
+        if: always()
+        run: |
+          echo "## 🛡️ Rapport de Sécurité Trivy (Code Source & Dépendances)" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          if [ -s trivy-report.txt ]; then
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            cat trivy-report.txt >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+          else
+            echo "✅ **Aucune vulnérabilité critique ou élevée détectée dans le code source et les dépendances.**" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Upload Trivy Report Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-security-report
+          path: |
+            trivy-report.txt
+            trivy-results.sarif
+          retention-days: 7
+
+  # ═══════════════════════════════════════════════════════════════════════════
   # 2. BRANCHE BACKEND (Tests, Qualité, Conteneurisation & Déploiement)
   # ═══════════════════════════════════════════════════════════════════════════
   backend-tests:
