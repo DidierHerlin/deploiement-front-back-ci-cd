@@ -1,0 +1,89 @@
+name: "Trivy Security Scan"
+description: "Execute l'analyse de securite Trivy (fs ou image), genere les rapports SARIF et Step Summary, et archive les artefacts"
+
+inputs:
+  scan-type:
+    description: "Type de scan : fs (systeme de fichiers/code source) ou image (image Docker)"
+    required: true
+    default: "fs"
+  target:
+    description: "Cible du scan : repertoire (ex: '.') pour fs ou tag d'image pour image"
+    required: true
+    default: "."
+  name:
+    description: "Identifiant du scan pour les artefacts, le rapport SARIF et le Step Summary"
+    required: true
+  scanners:
+    description: "Scanners Trivy a activer pour fs (vuln, secret, misconfig)"
+    required: false
+    default: "vuln,secret,misconfig"
+  severity:
+    description: "Niveaux de severite a detecter"
+    required: false
+    default: "CRITICAL,HIGH"
+  exit-code:
+    description: "Code de sortie en cas de vulnerabilites detectees (0 non bloquant, 1 bloquant)"
+    required: false
+    default: "0"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run Trivy scanner (table format)
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+      with:
+        scan-type: ${{ inputs.scan-type }}
+        scan-ref: ${{ inputs.scan-type == 'fs' && inputs.target || '' }}
+        image-ref: ${{ inputs.scan-type == 'image' && inputs.target || '' }}
+        scanners: ${{ inputs.scanners }}
+        format: "table"
+        output: "${{ inputs.name }}-report.txt"
+        severity: ${{ inputs.severity }}
+        ignore-unfixed: true
+        exit-code: ${{ inputs.exit-code }}
+
+    - name: Run Trivy scanner (SARIF format)
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+      if: always()
+      with:
+        scan-type: ${{ inputs.scan-type }}
+        scan-ref: ${{ inputs.scan-type == 'fs' && inputs.target || '' }}
+        image-ref: ${{ inputs.scan-type == 'image' && inputs.target || '' }}
+        scanners: ${{ inputs.scanners }}
+        format: "sarif"
+        output: "${{ inputs.name }}-results.sarif"
+        severity: ${{ inputs.severity }}
+        ignore-unfixed: true
+        exit-code: "0"
+
+    - name: Upload SARIF report to GitHub Security tab
+      uses: github/codeql-action/upload-sarif@v3
+      if: always()
+      continue-on-error: true
+      with:
+        sarif_file: "${{ inputs.name }}-results.sarif"
+        category: ${{ inputs.name }}
+
+    - name: Publish Trivy Summary to GitHub Actions
+      if: always()
+      shell: bash
+      run: |
+        echo "## Rapport de securite Trivy - ${{ inputs.name }}" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        if [ -s "${{ inputs.name }}-report.txt" ]; then
+          echo '```text' >> $GITHUB_STEP_SUMMARY
+          cat "${{ inputs.name }}-report.txt" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+        else
+          echo "Aucune vulnerabilite critique ou elevee detectee." >> $GITHUB_STEP_SUMMARY
+        fi
+
+    - name: Upload Trivy Report Artifact
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ inputs.name }}
+        path: |
+          ${{ inputs.name }}-report.txt
+          ${{ inputs.name }}-results.sarif
+        retention-days: 7

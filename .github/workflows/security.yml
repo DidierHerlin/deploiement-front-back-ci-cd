@@ -1,0 +1,52 @@
+name: "Security Analysis"
+
+on:
+  workflow_call:
+    inputs:
+      backend_py:
+        description: "Indique si des fichiers backend ont ete modifies"
+        required: true
+        type: boolean
+      frontend_code:
+        description: "Indique si des fichiers frontend ont ete modifies"
+        required: true
+        type: boolean
+      infra:
+        description: "Indique si des fichiers d'infrastructure ont ete modifies"
+        required: true
+        type: boolean
+      trivy_exit_code:
+        description: "Code de sortie Trivy (0 non bloquant, 1 bloquant)"
+        required: false
+        type: string
+        default: "0"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  # ═══════════════════════════════════════════════════════════════════════════
+  # ANALYSE DE SECURITE TRIVY FS (Code source, dependances, Terraform & k8s)
+  # ═══════════════════════════════════════════════════════════════════════════
+  trivy-fs:
+    name: Security Scan (Trivy FS)
+    if: inputs.backend_py || inputs.frontend_code || inputs.infra
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem scan
+        uses: ./.github/actions/trivy-scan
+        with:
+          scan-type: "fs"
+          target: "."
+          name: "trivy-security-report"
+          scanners: "vuln,secret,misconfig"
+          severity: "CRITICAL,HIGH"
+          exit-code: ${{ inputs.trivy_exit_code }}
