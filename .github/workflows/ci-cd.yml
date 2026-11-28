@@ -264,7 +264,7 @@ jobs:
   # 2b. TESTS D'API AUTOMATISÉS (Newman / Postman) - Exécutés après Backend Tests
   # ═══════════════════════════════════════════════════════════════════════════
   backend-api-tests:
-    name: Backend API Tests (Newman)
+    name: Backend API Tests
     needs: [detect-changes, backend-tests]
     if: needs.backend-tests.result == 'success'
     runs-on: ubuntu-latest
@@ -347,7 +347,7 @@ jobs:
             --reporter-htmlextra-export newman-report.html \
             --reporter-json-export newman-run.json
 
-      - name: Generate API Test Summary Table
+      - name:  API Test Summary 
         if: always()
         run: python ../../.github/scripts/generate_newman_summary.py newman-run.json
 
