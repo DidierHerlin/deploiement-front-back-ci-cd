@@ -260,6 +260,66 @@ jobs:
           path: Back-end/configuration/coverage.xml
           retention-days: 1
 
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 2b. TESTS D'API AUTOMATISÉS (Newman / Postman) - Exécutés après Backend Tests
+  # ═══════════════════════════════════════════════════════════════════════════
+  backend-api-tests:
+    name: Backend API Tests (Newman)
+    needs: [detect-changes, backend-tests]
+    if: needs.backend-tests.result == 'success'
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: gestion_immobilier_back_end
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d gestion_immobilier_back_end"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=5
+          --tmpfs /var/lib/postgresql/data:rw
+
+    env:
+      SECRET_KEY: test-secret-key
+      DEBUG: "True"
+      DB_NAME: gestion_immobilier_back_end
+      DB_USER: postgres
+      DB_PASSWORD: ""
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      FRONTEND_URL: http://localhost:3000
+      EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
+      DEFAULT_FROM_EMAIL: noreply@local.test
+
+    defaults:
+      run:
+        working-directory: ./Back-end/configuration
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: |
+            ./Back-end/configuration/requirements.txt
+            ./Back-end/configuration/requirements-test.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-test.txt
+
       - name: Setup Node.js for Newman
         uses: actions/setup-node@v4
         with:
@@ -333,7 +393,7 @@ jobs:
 
   backend-docker:
     name: Backend Docker Build
-    needs: [detect-changes, backend-tests, backend-quality]
+    needs: [detect-changes, backend-tests, backend-api-tests, backend-quality]
     if: needs.detect-changes.outputs.backend_docker == 'true'
     runs-on: ubuntu-latest
 
