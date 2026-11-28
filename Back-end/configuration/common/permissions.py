@@ -5,6 +5,7 @@ ROLES_GESTION = {Utilisateur.Role.ADMIN, Utilisateur.Role.AGENT}
 
 
 class EstGestionnaire(BasePermission):
+    """Accès réservé aux gestionnaires (ADMIN ou AGENT)."""
 
     def has_permission(self, request, view):
         return bool(
