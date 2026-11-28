@@ -271,6 +271,7 @@ jobs:
       - name: Start Django server and run Newman API Tests
         run: |
           python manage.py migrate
+          python manage.py seed_api_test_data
           python manage.py runserver 127.0.0.1:8000 &
           echo "Attente de la disponibilite de l'API..."
           for i in {1..20}; do

@@ -1,294 +1,994 @@
 {
   "info": {
-    "_postman_id": "a823b491-3829-4d2c-8821-gestion-immo-smoke",
-    "name": "API Smoke Tests - Gestion Immobiliere",
-    "description": "Tests post-deploiement automatises via Newman (Health, Docs, Securite)",
+    "_postman_id": "a823b491-3829-4d2c-8821-gestion-immo-all-apis",
+    "name": "Suite Complete de Tests API - Gestion Immobiliere",
+    "description": "Tests automatises complets de tous les endpoints (Sante, Docs, Auth, Profil, Biens, Contrats, Paiements, Reservations, Notifications, Referentiels, Dashboards, Securite)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
     {
-      "name": "1. Healthcheck API (/api/health/)",
-      "event": [
+      "name": "01 - Sante et Documentation",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Status code est 200 OK', function () {",
-              "    pm.response.to.have.status(200);",
-              "});",
-              "pm.test('Reponse JSON status == ok', function () {",
-              "    var jsonData = pm.response.json();",
-              "    pm.expect(jsonData.status).to.eql('ok');",
-              "});"
-            ],
-            "type": "text/javascript"
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/api/health/",
-          "host": [
-            "{{base_url}}"
+          "name": "Healthcheck API (/api/health/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code est 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Status est ok', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('ok');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
-          "path": [
-            "api",
-            "health",
-            ""
-          ]
-        }
-      }
-    },
-    {
-      "name": "2. Healthcheck Root (/health/)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Status code est 200 OK', function () {",
-              "    pm.response.to.have.status(200);",
-              "});",
-              "pm.test('Reponse JSON status == ok', function () {",
-              "    var jsonData = pm.response.json();",
-              "    pm.expect(jsonData.status).to.eql('ok');",
-              "});"
-            ],
-            "type": "text/javascript"
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/health/"
           }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/health/",
-          "host": [
-            "{{base_url}}"
-          ],
-          "path": [
-            "health",
-            ""
-          ]
-        }
-      }
-    },
-    {
-      "name": "3. Schema OpenAPI (/api/schema/)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Schema OpenAPI accessible (200 OK)', function () {",
-              "    pm.response.to.have.status(200);",
-              "});",
-              "pm.test('Header Content-Type present', function () {",
-              "    pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string');",
-              "});"
-            ],
-            "type": "text/javascript"
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/api/schema/",
-          "host": [
-            "{{base_url}}"
-          ],
-          "path": [
-            "api",
-            "schema",
-            ""
-          ]
-        }
-      }
-    },
-    {
-      "name": "4. Documentation Swagger UI (/api/docs/)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Swagger UI repond 200 OK', function () {",
-              "    pm.response.to.have.status(200);",
-              "});",
-              "pm.test('Contient Swagger UI HTML', function () {",
-              "    pm.expect(pm.response.text()).to.include('swagger-ui');",
-              "});"
-            ],
-            "type": "text/javascript"
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/api/docs/",
-          "host": [
-            "{{base_url}}"
-          ],
-          "path": [
-            "api",
-            "docs",
-            ""
-          ]
-        }
-      }
-    },
-    {
-      "name": "5. Consultation publique des Biens (/api/biens/)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Consultation publique des biens autorisee (200 OK)', function () {",
-              "    pm.response.to.have.status(200);",
-              "});"
-            ],
-            "type": "text/javascript"
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/api/biens/",
-          "host": [
-            "{{base_url}}"
-          ],
-          "path": [
-            "api",
-            "biens",
-            ""
-          ]
-        }
-      }
-    },
-    {
-      "name": "6. Securite - Creation de Bien interdite sans token (POST /api/biens/)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Creation sans token rejetee (401 Unauthorized)', function () {",
-              "    pm.response.to.have.status(401);",
-              "});"
-            ],
-            "type": "text/javascript"
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n    \"titre\": \"Appartement non autorise\"\n}"
         },
-        "url": {
-          "raw": "{{base_url}}/api/biens/",
-          "host": [
-            "{{base_url}}"
-          ],
-          "path": [
-            "api",
-            "biens",
-            ""
-          ]
-        }
-      }
-    },
-    {
-      "name": "7. Securite - Rejet non authentifie sur Contrats (/api/contrats/)",
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Acces non autorise rejete (401 Unauthorized)', function () {",
-              "    pm.response.to.have.status(401);",
-              "});"
-            ],
-            "type": "text/javascript"
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/api/contrats/",
-          "host": [
-            "{{base_url}}"
+          "name": "Healthcheck Racine (/health/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code est 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Status est ok', function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('ok');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
-          "path": [
-            "api",
-            "contrats",
-            ""
-          ]
-        }
-      }
-    },
-    {
-      "name": "8. Authentification - Tentative avec mauvais identifiants (/api/auth/login/)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Identifiants invalides rejetes (401 Unauthorized)', function () {",
-              "    pm.response.to.have.status(401);",
-              "});",
-              "pm.test('Reponse contient success: false', function () {",
-              "    var jsonData = pm.response.json();",
-              "    pm.expect(jsonData.success).to.eql(false);",
-              "});"
-            ],
-            "type": "text/javascript"
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/health/"
           }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n    \"email\": \"bad_user@invalid.test\",\n    \"password\": \"WrongPassword123!\"\n}"
         },
-        "url": {
-          "raw": "{{base_url}}/api/auth/login/",
-          "host": [
-            "{{base_url}}"
+        {
+          "name": "Schema OpenAPI (/api/schema/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Schema OpenAPI accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
-          "path": [
-            "api",
-            "auth",
-            "login",
-            ""
-          ]
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/schema/"
+          }
+        },
+        {
+          "name": "Documentation Swagger UI (/api/docs/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Swagger UI accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Contient balise swagger', function () {",
+                  "    pm.expect(pm.response.text()).to.include('swagger-ui');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/docs/"
+          }
+        },
+        {
+          "name": "Documentation Redoc (/api/redoc/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Redoc accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/redoc/"
+          }
         }
-      }
+      ]
+    },
+    {
+      "name": "02 - Endpoints Publics et Catalogue",
+      "item": [
+        {
+          "name": "Catalogue Public des Biens (/api/biens/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Catalogue public accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/biens/"
+          }
+        },
+        {
+          "name": "Biens Disponibles (/api/biens/disponibles/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Biens disponibles accessibles (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/biens/disponibles/"
+          }
+        },
+        {
+          "name": "Validation Mot de Passe Oublie sans email (/api/mot-de-passe/demande/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Payload vide rejete par validation (400 Bad Request)', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": "{{base_url}}/api/mot-de-passe/demande/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Securite et Rejet Non Authentifie",
+      "item": [
+        {
+          "name": "Rejet Creation Bien sans Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Creation sans token rejetee (401)', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"titre\": \"Appartement non autorise\"}"
+            },
+            "url": "{{base_url}}/api/biens/"
+          }
+        },
+        {
+          "name": "Rejet Contrats sans Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Contrats non autorise rejete (401)', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/contrats/"
+          }
+        },
+        {
+          "name": "Rejet Paiements sans Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Paiements non autorise rejete (401)', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/paiements/"
+          }
+        },
+        {
+          "name": "Rejet Demandes Paiement sans Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Demandes non autorisees rejetees (401)', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/demandes-paiement/"
+          }
+        },
+        {
+          "name": "Rejet Reservations sans Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Reservations non autorisees rejetees (401)', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/reservations/"
+          }
+        },
+        {
+          "name": "Rejet Notifications sans Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Notifications non autorisees rejetees (401)', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/notifications/"
+          }
+        },
+        {
+          "name": "Rejet Utilisateurs sans Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Utilisateurs non autorises rejetes (401)', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/tous-utilisateurs/"
+          }
+        },
+        {
+          "name": "Rejet Profil sans Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Profil non autorise rejete (401)', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/profil/"
+          }
+        },
+        {
+          "name": "Rejet Dashboard Admin sans Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Dashboard admin rejete (401)', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/admin/dashboard/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Authentification JWT",
+      "item": [
+        {
+          "name": "Connexion avec mauvais identifiants",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Identifiants invalides rejetes (401 Unauthorized)', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('success est false', function () {",
+                  "    pm.expect(pm.response.json().success).to.eql(false);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"email\": \"bad_user@invalid.test\",\n    \"password\": \"MauvaisMotDePasse!\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/login/"
+          }
+        },
+        {
+          "name": "Connexion Administrateur reussie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Connexion reussie (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "var data = pm.response.json();",
+                  "pm.test('Tokens access et refresh presents', function () {",
+                  "    pm.expect(data.access).to.be.a('string');",
+                  "    pm.expect(data.refresh).to.be.a('string');",
+                  "});",
+                  "pm.environment.set('admin_token', data.access);",
+                  "pm.environment.set('admin_refresh', data.refresh);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"email\": \"ci_admin@local.test\",\n    \"password\": \"CiAdminPassword123!\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/login/"
+          }
+        },
+        {
+          "name": "Rafraichissement de Token JWT (/api/auth/refresh/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Token rafraichi (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "var data = pm.response.json();",
+                  "pm.test('Nouveau token access emis', function () {",
+                  "    pm.expect(data.access).to.be.a('string');",
+                  "});",
+                  "pm.environment.set('admin_token', data.access);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"refresh\": \"{{admin_refresh}}\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/refresh/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Endpoints Authentifies (Droits Admin)",
+      "item": [
+        {
+          "name": "Profil Personnel Connecte (/api/profil/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Profil personnel accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "var data = pm.response.json();",
+                  "pm.test('Email correspond a ci_admin', function () {",
+                  "    pm.expect(data.email).to.eql('ci_admin@local.test');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/profil/"
+          }
+        },
+        {
+          "name": "Gestion Utilisateurs (/api/tous-utilisateurs/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Liste des utilisateurs accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/tous-utilisateurs/"
+          }
+        },
+        {
+          "name": "Liste des Locataires (/api/locataires/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Locataires accessibles (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/locataires/"
+          }
+        },
+        {
+          "name": "Liste des Proprietaires (/api/proprietaires/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Proprietaires accessibles (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/proprietaires/"
+          }
+        },
+        {
+          "name": "Gestion des Contrats (/api/contrats/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Contrats accessibles par admin (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/contrats/"
+          }
+        },
+        {
+          "name": "Gestion des Paiements (/api/paiements/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Paiements accessibles par admin (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/paiements/"
+          }
+        },
+        {
+          "name": "Demandes de Paiement (/api/demandes-paiement/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Demandes de paiement accessibles (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/demandes-paiement/"
+          }
+        },
+        {
+          "name": "Factures Eligibles - Droit Locataire Uniquement (403 pour Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Controle RBAC effectif - Rejet 403 Forbidden', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/demandes-paiement/factures-eligibles/"
+          }
+        },
+        {
+          "name": "Gestion des Reservations (/api/reservations/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Reservations accessibles par admin (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/reservations/"
+          }
+        },
+        {
+          "name": "Liste des Notifications (/api/notifications/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Notifications accessibles (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/notifications/"
+          }
+        },
+        {
+          "name": "Compteur Notifications Non Lues (/api/notifications/non-lues/count/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Compteur de notifications accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/notifications/non-lues/count/"
+          }
+        },
+        {
+          "name": "Referentiel Status (/api/status/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status referentiel accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/status/"
+          }
+        },
+        {
+          "name": "Referentiel Transactions (/api/transactions/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Transactions referentiel accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/transactions/"
+          }
+        },
+        {
+          "name": "Referentiel Types de Biens (/api/types-biens/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Types de biens accessibles (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/types-biens/"
+          }
+        },
+        {
+          "name": "Tableau de Bord Administrateur (/api/admin/dashboard/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Dashboard admin accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/admin/dashboard/"
+          }
+        },
+        {
+          "name": "Tableau de Bord Agent (/api/agent/dashboard/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Dashboard agent accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/agent/dashboard/"
+          }
+        },
+        {
+          "name": "Reporting Statistiques (/api/reporting/stats/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Reporting stats accessible (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/reporting/stats/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Deconnexion",
+      "item": [
+        {
+          "name": "Deconnexion Utilisateur (/api/auth/logout/)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Deconnexion reussie (200 OK)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"refresh\": \"{{admin_refresh}}\"\n}"
+            },
+            "url": "{{base_url}}/api/auth/logout/"
+          }
+        }
+      ]
     }
   ]
 }
