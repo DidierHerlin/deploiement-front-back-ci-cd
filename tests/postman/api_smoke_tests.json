@@ -144,14 +144,14 @@
       }
     },
     {
-      "name": "5. Securite - Rejet non authentifie sur Biens (/api/biens/)",
+      "name": "5. Consultation publique des Biens (/api/biens/)",
       "event": [
         {
           "listen": "test",
           "script": {
             "exec": [
-              "pm.test('Acces non autorise rejete (401 Unauthorized)', function () {",
-              "    pm.response.to.have.status(401);",
+              "pm.test('Consultation publique des biens autorisee (200 OK)', function () {",
+              "    pm.response.to.have.status(200);",
               "});"
             ],
             "type": "text/javascript"
@@ -175,7 +175,47 @@
       }
     },
     {
-      "name": "6. Securite - Rejet non authentifie sur Contrats (/api/contrats/)",
+      "name": "6. Securite - Creation de Bien interdite sans token (POST /api/biens/)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Creation sans token rejetee (401 Unauthorized)', function () {",
+              "    pm.response.to.have.status(401);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"titre\": \"Appartement non autorise\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/biens/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "biens",
+            ""
+          ]
+        }
+      }
+    },
+    {
+      "name": "7. Securite - Rejet non authentifie sur Contrats (/api/contrats/)",
       "event": [
         {
           "listen": "test",
@@ -206,7 +246,7 @@
       }
     },
     {
-      "name": "7. Authentification - Tentative avec mauvais identifiants (/api/auth/login/)",
+      "name": "8. Authentification - Tentative avec mauvais identifiants (/api/auth/login/)",
       "event": [
         {
           "listen": "test",
