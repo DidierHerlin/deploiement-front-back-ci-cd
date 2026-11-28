@@ -477,10 +477,10 @@ jobs:
         uses: appleboy/ssh-action@v1.0.3
         env:
           DB_HOST: ${{ secrets.AWS_RDS_ENDPOINT }}
-          DB_PASSWORD: ${{ secrets.DB_APP_PASSWORD }}
+          DB_PASSWORD: ${{ secrets.DB_APP_PASSWORD || secrets.DB_PASSWORD }}
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
-          DB_NAME: ${{ secrets.DB_APP_NAME }}
-          DB_USER: ${{ secrets.DB_APP_USER }}
+          DB_NAME: ${{ secrets.DB_APP_NAME || 'postgres' }}
+          DB_USER: ${{ secrets.DB_APP_USER || 'postgres' }}
           DB_PORT: "5432"
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           AWS_EC2_IP: ${{ steps.resolve_ip.outputs.ec2_ip }}
