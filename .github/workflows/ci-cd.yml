@@ -532,7 +532,7 @@ jobs:
       - name: Publish Docker Scan Summary to GitHub Actions
         if: always()
         run: |
-          echo "## 🛡️ Rapport de Sécurité Trivy (Image Docker)" >> $GITHUB_STEP_SUMMARY
+          echo "##  Rapport de Sécurité Trivy (Image Docker)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           if [ -s trivy-docker-report.txt ]; then
             echo '```' >> $GITHUB_STEP_SUMMARY
