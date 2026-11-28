@@ -255,8 +255,8 @@ jobs:
   # ═══════════════════════════════════════════════════════════════════════════
   backend-tests:
     name: Backend Tests
-    needs: [detect-changes, iac]
-    if: always() && needs.detect-changes.outputs.backend_py == 'true' && (needs.iac.result == 'success' || needs.iac.result == 'skipped')
+    needs: [detect-changes, security-trivy]
+    if: always() && !cancelled() && (needs.security-trivy.result == 'success' || needs.security-trivy.result == 'skipped') && needs.detect-changes.outputs.backend_py == 'true'
     runs-on: ubuntu-latest
 
     services:
