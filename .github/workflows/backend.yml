@@ -216,7 +216,7 @@ jobs:
           pip install -r requirements-test.txt
 
       - name: Setup Node.js for Newman
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "20"
 
