@@ -55,6 +55,10 @@ jobs:
             backend_py:
               - 'Back-end/**/*.py'
               - 'Back-end/**/requirements.txt'
+              - 'Back-end/**/requirements.in'
+              - 'Back-end/**/requirements-test.txt'
+              - 'Back-end/**/pytest.ini'
+              - 'Back-end/**/.coveragerc'
             backend_docker:
               - 'Back-end/**'
             backend_k8s:
@@ -132,7 +136,7 @@ jobs:
             else
               CHANGED_FILES=$(git diff --name-only HEAD~1 HEAD -- Back-end/ 2>/dev/null || true)
               CRITICAL_TOUCHED=false
-              if echo "$CHANGED_FILES" | grep -qE "requirements\.txt|settings\.py|manage\.py|test_runner\.py|utilisateur/|contrats/|paiement/|bien/"; then
+              if echo "$CHANGED_FILES" | grep -qE "requirements\.txt|requirements\.in|requirements-test\.txt|pytest\.ini|\.coveragerc|settings\.py|manage\.py|test_runner\.py|utilisateur/|contrats/|paiement/|bien/"; then
                 CRITICAL_TOUCHED=true
               fi
 
@@ -230,25 +234,29 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
-          cache-dependency-path: './Back-end/configuration/requirements.txt'
+          cache-dependency-path: |
+            ./Back-end/configuration/requirements.txt
+            ./Back-end/configuration/requirements-test.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install coverage
+          pip install -r requirements-test.txt
 
       - name: Check Django configuration
         run: python manage.py check
 
-      - name: Run Django tests and coverage
+      - name: Run Pytest and generate coverage
+        env:
+          TARGETS: ${{ needs.detect-changes.outputs.django_test_targets }}
         run: |
-          TARGETS="${{ needs.detect-changes.outputs.django_test_targets }}"
           if [ -n "$TARGETS" ]; then
-            python manage.py test $TARGETS --noinput
+            python -m pytest $TARGETS
           else
-            python manage.py test --noinput
+            python -m pytest
           fi
+          test -f coverage.xml || (echo "ERREUR: coverage.xml non genere" && exit 1)
 
       - name: Upload coverage report
         if: hashFiles('Back-end/configuration/coverage.xml') != ''
@@ -274,7 +282,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.sonar/cache
-          key: ${{ runner.os }}-sonar-${{ hashFiles('Back-end/configuration/requirements.txt') }}
+          key: ${{ runner.os }}-sonar-${{ hashFiles('Back-end/configuration/requirements.txt', 'Back-end/configuration/requirements-test.txt') }}
           restore-keys: ${{ runner.os }}-sonar-
 
       - name: Download coverage report
