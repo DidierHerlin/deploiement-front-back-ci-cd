@@ -477,7 +477,10 @@
                   "pm.test('Nouveau token access emis', function () {",
                   "    pm.expect(data.access).to.be.a('string');",
                   "});",
-                  "pm.environment.set('admin_token', data.access);"
+                  "pm.environment.set('admin_token', data.access);",
+                  "if (data.refresh) {",
+                  "    pm.environment.set('admin_refresh', data.refresh);",
+                  "}"
                 ],
                 "type": "text/javascript"
               }
@@ -515,7 +518,8 @@
                   "});",
                   "var data = pm.response.json();",
                   "pm.test('Email correspond a ci_admin', function () {",
-                  "    pm.expect(data.email).to.eql('ci_admin@local.test');",
+                  "    var email = (data.user && data.user.email) || data.email;",
+                  "    pm.expect(email).to.eql('ci_admin@local.test');",
                   "});"
                 ],
                 "type": "text/javascript"
