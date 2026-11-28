@@ -343,15 +343,22 @@ jobs:
           done
           newman run ../../tests/postman/api_smoke_tests.json \
             --env-var "base_url=http://127.0.0.1:8000" \
-            --reporters cli,htmlextra \
-            --reporter-htmlextra-export newman-report.html
+            --reporters cli,htmlextra,json \
+            --reporter-htmlextra-export newman-report.html \
+            --reporter-json-export newman-run.json
+
+      - name: Generate API Test Summary Table
+        if: always()
+        run: python ../../.github/scripts/generate_newman_summary.py newman-run.json
 
       - name: Upload Newman API report
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: newman-api-report
-          path: Back-end/configuration/newman-report.html
+          path: |
+            Back-end/configuration/newman-report.html
+            Back-end/configuration/newman-run.json
           retention-days: 7
 
   backend-quality:
