@@ -141,7 +141,13 @@ PASSWORD_HASHERS = [
 ]
 
 # Optimisation vitesse des tests unitaires (MD5 au lieu de BCrypt + synchronous_commit off)
-if "test" in sys.argv:
+TESTING = (
+    "test" in sys.argv
+    or any("pytest" in arg for arg in sys.argv)
+    or "pytest" in sys.modules
+    or os.environ.get("PYTEST_CURRENT_TEST") is not None
+)
+if TESTING:
     PASSWORD_HASHERS = [
         "django.contrib.auth.hashers.MD5PasswordHasher",
     ]

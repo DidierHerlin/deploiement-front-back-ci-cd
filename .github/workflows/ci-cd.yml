@@ -246,9 +246,9 @@ jobs:
           TARGETS: ${{ needs.detect-changes.outputs.django_test_targets }}
         run: |
           if [ -n "$TARGETS" ]; then
-            python -m pytest $TARGETS
+            python -m pytest -n auto $TARGETS
           else
-            python -m pytest
+            python -m pytest -n auto
           fi
           test -f coverage.xml || (echo "ERREUR: coverage.xml non genere" && exit 1)
 
