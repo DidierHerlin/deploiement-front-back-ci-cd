@@ -1,0 +1,5522 @@
+openapi: 3.0.3
+info:
+  title: API Gestion Immobilier
+  version: 1.0.0
+  description: Documentation de l'API REST  cahier des charges Master II
+paths:
+  /api/admin/dashboard/:
+    get:
+      operationId: admin_dashboard_retrieve
+      description: |-
+        Tableau de bord de l'administrateur.
+        Fournit les statistiques consolidees sur l'ensemble du parc immobilier :
+        biens, contrats, flux de paiements, utilisateurs et evenements recents.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/agent/dashboard/:
+    get:
+      operationId: agent_dashboard_retrieve
+      description: |-
+        Tableau de bord de l'agent immobilier.
+        Synthese operationnelle des biens disponibles, des loyers percus,
+        des impayes en cours et des contrats arrivant a echeance.
+      tags:
+      - agent
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/agents/register/:
+    post:
+      operationId: agents_register_create
+      description: Inscription des agents immobiliers (en attente de validation admin).
+      tags:
+      - agents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentRegister'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AgentRegister'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AgentRegister'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentRegister'
+          description: ''
+  /api/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: |-
+        Connexion utilisateur — retourne un couple (access, refresh) de tokens JWT
+        ainsi que le profil de l'utilisateur connecté.
+
+        Utilise UtilisateurTokenObtainPairSerializer (déjà défini dans
+        serializers.py), qui enrichit le payload du token avec le rôle et
+        ajoute le profil utilisateur dans la réponse.
+
+        RG-04 : un compte désactivé (is_active=False) ne peut plus se connecter —
+        ce comportement est garanti nativement par TokenObtainPairSerializer,
+        qui vérifie `user.is_active` avant d'émettre un token.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UtilisateurTokenObtainPair'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UtilisateurTokenObtainPair'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UtilisateurTokenObtainPair'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilisateurTokenObtainPair'
+          description: ''
+  /api/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      description: |-
+        Déconnexion utilisateur — blackliste le refresh token transmis
+        (rest_framework_simplejwt.token_blacklist doit être dans INSTALLED_APPS).
+
+        Le client doit envoyer son refresh token dans le corps de la requête :
+            POST /api/auth/logout/
+            { "refresh": "<refresh_token>" }
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/auth/refresh/:
+    post:
+      operationId: auth_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/auth/register:
+    post:
+      operationId: auth_register_create
+      description: 'Point d''entrée unifié pour l''inscription : POST /api/auth/signup/'
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/auth/register/:
+    post:
+      operationId: auth_register_create_2
+      description: 'Point d''entrée unifié pour l''inscription : POST /api/auth/signup/'
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/auth/signup:
+    post:
+      operationId: auth_signup_create
+      description: 'Point d''entrée unifié pour l''inscription : POST /api/auth/signup/'
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/auth/signup/:
+    post:
+      operationId: auth_signup_create_2
+      description: 'Point d''entrée unifié pour l''inscription : POST /api/auth/signup/'
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/biens/:
+    get:
+      operationId: biens_list
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - biens
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBienListList'
+          description: ''
+    post:
+      operationId: biens_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      tags:
+      - biens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Bien'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Bien'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Bien'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bien'
+          description: ''
+  /api/biens/{id}/:
+    get:
+      operationId: biens_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - biens
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bien'
+          description: ''
+    put:
+      operationId: biens_update
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - biens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Bien'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Bien'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Bien'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bien'
+          description: ''
+    patch:
+      operationId: biens_partial_update
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - biens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedBien'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedBien'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedBien'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bien'
+          description: ''
+    delete:
+      operationId: biens_destroy
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - biens
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/biens/disponible/:
+    get:
+      operationId: biens_disponible_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      tags:
+      - biens
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BienList'
+          description: ''
+  /api/biens/disponibles/:
+    get:
+      operationId: biens_disponibles_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      tags:
+      - biens
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BienList'
+          description: ''
+  /api/contrats/:
+    get:
+      operationId: contrats_list
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: query
+        name: bien
+        schema:
+          type: integer
+      - in: query
+        name: locataire
+        schema:
+          type: integer
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: statut
+        schema:
+          type: string
+          enum:
+          - ACTIF
+          - RESERVE
+          - RESILIE
+          - TERMINE
+          - VENDU
+        description: |-
+          * `RESERVE` - Réservé
+          * `ACTIF` - Actif
+          * `RESILIE` - Résilié
+          * `TERMINE` - Terminé
+          * `VENDU` - Vendu
+      - in: query
+        name: type_contrat
+        schema:
+          type: string
+          title: Type de contrat
+          enum:
+          - ACHAT
+          - LOCATION
+        description: |-
+          * `LOCATION` - Location
+          * `ACHAT` - Achat
+      tags:
+      - contrats
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedContratListList'
+          description: ''
+    post:
+      operationId: contrats_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      tags:
+      - contrats
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrat'
+          description: ''
+  /api/contrats/{id}/:
+    get:
+      operationId: contrats_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrat.
+        required: true
+      tags:
+      - contrats
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContratList'
+          description: ''
+    put:
+      operationId: contrats_update
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrat.
+        required: true
+      tags:
+      - contrats
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrat'
+          description: ''
+    patch:
+      operationId: contrats_partial_update
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrat.
+        required: true
+      tags:
+      - contrats
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedContrat'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedContrat'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedContrat'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrat'
+          description: ''
+    delete:
+      operationId: contrats_destroy
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrat.
+        required: true
+      tags:
+      - contrats
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/contrats/{id}/finaliser_vente/:
+    post:
+      operationId: contrats_finaliser_vente_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrat.
+        required: true
+      tags:
+      - contrats
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrat'
+          description: ''
+  /api/contrats/{id}/resilier/:
+    post:
+      operationId: contrats_resilier_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrat.
+        required: true
+      tags:
+      - contrats
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrat'
+          description: ''
+  /api/contrats/{id}/telecharger/:
+    get:
+      operationId: contrats_telecharger_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrat.
+        required: true
+      tags:
+      - contrats
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrat'
+          description: ''
+  /api/contrats/{id}/terminer/:
+    post:
+      operationId: contrats_terminer_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrat.
+        required: true
+      tags:
+      - contrats
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Contrat'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrat'
+          description: ''
+  /api/contrats/bien-info/:
+    get:
+      operationId: contrats_bien_info_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      tags:
+      - contrats
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrat'
+          description: ''
+  /api/contrats/echeances/:
+    get:
+      operationId: contrats_echeances_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      tags:
+      - contrats
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contrat'
+          description: ''
+  /api/dashboard/proprietaire/:
+    get:
+      operationId: dashboard_proprietaire_retrieve
+      description: |-
+        Tableau de bord proprietaire - version de reference.
+        Calcule les indicateurs cles du proprietaire connecte (biens, revenus, echeances).
+      tags:
+      - dashboard
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/dashboard/proprietaire-optimized/:
+    get:
+      operationId: dashboard_proprietaire_optimized_retrieve
+      description: |-
+        Tableau de bord proprietaire optimise avec requetes d'agregation ORM.
+        Fournit les memes metriques que la version de reference avec une performance accrue.
+      tags:
+      - dashboard
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/demandes-paiement/:
+    get:
+      operationId: demandes_paiement_list
+      description: |-
+        CRUD et actions pour les demandes de paiement soumises par les locataires.
+        Accès sécurisé :
+        - Locataire : consultation et création de ses propres demandes, annulation
+        - Agent / Admin : consultation globale, validation, refus
+        - Propriétaire : consultation des demandes associées à ses biens
+      parameters:
+      - in: query
+        name: facture
+        schema:
+          type: integer
+      - in: query
+        name: moyen_paiement
+        schema:
+          type: string
+          title: Moyen de paiement
+          enum:
+          - AIRTEL_MONEY
+          - MVOLA
+          - ORANGE_MONEY
+        description: |-
+          Moyen de paiement Mobile Money (Mvola, Orange Money, Airtel Money)
+
+          * `MVOLA` - Mvola
+          * `ORANGE_MONEY` - Orange Money
+          * `AIRTEL_MONEY` - Airtel Money
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: statut
+        schema:
+          type: string
+          title: Statut de la demande
+          enum:
+          - ANNULE
+          - EN_ATTENTE
+          - REFUSE
+          - VALIDE
+        description: |-
+          * `EN_ATTENTE` - En attente
+          * `VALIDE` - Validée
+          * `REFUSE` - Refusée
+          * `ANNULE` - Annulée
+      tags:
+      - demandes-paiement
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDemandePaiementList'
+          description: ''
+    post:
+      operationId: demandes_paiement_create
+      description: |-
+        CRUD et actions pour les demandes de paiement soumises par les locataires.
+        Accès sécurisé :
+        - Locataire : consultation et création de ses propres demandes, annulation
+        - Agent / Admin : consultation globale, validation, refus
+        - Propriétaire : consultation des demandes associées à ses biens
+      tags:
+      - demandes-paiement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemandePaiementCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DemandePaiementCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DemandePaiementCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandePaiementCreate'
+          description: ''
+  /api/demandes-paiement/{id}/:
+    get:
+      operationId: demandes_paiement_retrieve
+      description: |-
+        CRUD et actions pour les demandes de paiement soumises par les locataires.
+        Accès sécurisé :
+        - Locataire : consultation et création de ses propres demandes, annulation
+        - Agent / Admin : consultation globale, validation, refus
+        - Propriétaire : consultation des demandes associées à ses biens
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Demande de paiement.
+        required: true
+      tags:
+      - demandes-paiement
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandePaiement'
+          description: ''
+    put:
+      operationId: demandes_paiement_update
+      description: |-
+        CRUD et actions pour les demandes de paiement soumises par les locataires.
+        Accès sécurisé :
+        - Locataire : consultation et création de ses propres demandes, annulation
+        - Agent / Admin : consultation globale, validation, refus
+        - Propriétaire : consultation des demandes associées à ses biens
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Demande de paiement.
+        required: true
+      tags:
+      - demandes-paiement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandePaiement'
+          description: ''
+    patch:
+      operationId: demandes_paiement_partial_update
+      description: |-
+        CRUD et actions pour les demandes de paiement soumises par les locataires.
+        Accès sécurisé :
+        - Locataire : consultation et création de ses propres demandes, annulation
+        - Agent / Admin : consultation globale, validation, refus
+        - Propriétaire : consultation des demandes associées à ses biens
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Demande de paiement.
+        required: true
+      tags:
+      - demandes-paiement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDemandePaiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDemandePaiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDemandePaiement'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandePaiement'
+          description: ''
+    delete:
+      operationId: demandes_paiement_destroy
+      description: |-
+        CRUD et actions pour les demandes de paiement soumises par les locataires.
+        Accès sécurisé :
+        - Locataire : consultation et création de ses propres demandes, annulation
+        - Agent / Admin : consultation globale, validation, refus
+        - Propriétaire : consultation des demandes associées à ses biens
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Demande de paiement.
+        required: true
+      tags:
+      - demandes-paiement
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/demandes-paiement/{id}/annuler/:
+    post:
+      operationId: demandes_paiement_annuler_create
+      description: |-
+        CRUD et actions pour les demandes de paiement soumises par les locataires.
+        Accès sécurisé :
+        - Locataire : consultation et création de ses propres demandes, annulation
+        - Agent / Admin : consultation globale, validation, refus
+        - Propriétaire : consultation des demandes associées à ses biens
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Demande de paiement.
+        required: true
+      tags:
+      - demandes-paiement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandePaiement'
+          description: ''
+  /api/demandes-paiement/{id}/refuser/:
+    post:
+      operationId: demandes_paiement_refuser_create
+      description: |-
+        CRUD et actions pour les demandes de paiement soumises par les locataires.
+        Accès sécurisé :
+        - Locataire : consultation et création de ses propres demandes, annulation
+        - Agent / Admin : consultation globale, validation, refus
+        - Propriétaire : consultation des demandes associées à ses biens
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Demande de paiement.
+        required: true
+      tags:
+      - demandes-paiement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandePaiement'
+          description: ''
+  /api/demandes-paiement/{id}/valider/:
+    post:
+      operationId: demandes_paiement_valider_create
+      description: |-
+        CRUD et actions pour les demandes de paiement soumises par les locataires.
+        Accès sécurisé :
+        - Locataire : consultation et création de ses propres demandes, annulation
+        - Agent / Admin : consultation globale, validation, refus
+        - Propriétaire : consultation des demandes associées à ses biens
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Demande de paiement.
+        required: true
+      tags:
+      - demandes-paiement
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DemandePaiement'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandePaiement'
+          description: ''
+  /api/demandes-paiement/factures-eligibles/:
+    get:
+      operationId: demandes_paiement_factures_eligibles_retrieve
+      description: |-
+        CRUD et actions pour les demandes de paiement soumises par les locataires.
+        Accès sécurisé :
+        - Locataire : consultation et création de ses propres demandes, annulation
+        - Agent / Admin : consultation globale, validation, refus
+        - Propriétaire : consultation des demandes associées à ses biens
+      tags:
+      - demandes-paiement
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandePaiement'
+          description: ''
+  /api/locataires/:
+    get:
+      operationId: locataires_retrieve
+      description: Liste de tous les locataires (agent/admin uniquement)
+      tags:
+      - locataires
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Locataire'
+          description: ''
+  /api/locataires/{id}/:
+    get:
+      operationId: locataires_retrieve_2
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - locataires
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Locataire'
+          description: ''
+    put:
+      operationId: locataires_update
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - locataires
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Locataire'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Locataire'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Locataire'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Locataire'
+          description: ''
+    delete:
+      operationId: locataires_destroy
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - locataires
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/locataires/me/:
+    get:
+      operationId: locataires_me_retrieve
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      tags:
+      - locataires
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Locataire'
+          description: ''
+    put:
+      operationId: locataires_me_update
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      tags:
+      - locataires
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Locataire'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Locataire'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Locataire'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Locataire'
+          description: ''
+    delete:
+      operationId: locataires_me_destroy
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      tags:
+      - locataires
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/locataires/register/:
+    post:
+      operationId: locataires_register_create
+      description: Inscription des locataires (activé automatiquement).
+      tags:
+      - locataires
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Locataire'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Locataire'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Locataire'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Locataire'
+          description: ''
+  /api/mot-de-passe/confirmer/:
+    post:
+      operationId: mot_de_passe_confirmer_create
+      description: Mixin standard pour uniformiser les réponses API dans toutes les
+        applications.
+      tags:
+      - mot-de-passe
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/mot-de-passe/demande/:
+    post:
+      operationId: mot_de_passe_demande_create
+      description: Mixin standard pour uniformiser les réponses API dans toutes les
+        applications.
+      tags:
+      - mot-de-passe
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/mot-de-passe/reinitialiser/:
+    post:
+      operationId: mot_de_passe_reinitialiser_create
+      description: Mixin standard pour uniformiser les réponses API dans toutes les
+        applications.
+      tags:
+      - mot-de-passe
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/mot-de-passe/verifier/:
+    post:
+      operationId: mot_de_passe_verifier_create
+      description: Mixin standard pour uniformiser les réponses API dans toutes les
+        applications.
+      tags:
+      - mot-de-passe
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/mot-de-passe/verifier-code/:
+    post:
+      operationId: mot_de_passe_verifier_code_create
+      description: Mixin standard pour uniformiser les réponses API dans toutes les
+        applications.
+      tags:
+      - mot-de-passe
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/notifications/:
+    get:
+      operationId: notifications_retrieve
+      tags:
+      - notifications
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notifications/{id}/:
+    get:
+      operationId: notifications_retrieve_2
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notifications
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+    delete:
+      operationId: notifications_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notifications
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/notifications/creer/:
+    post:
+      operationId: notifications_creer_create
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NotificationCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NotificationCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationCreate'
+          description: ''
+  /api/notifications/marquer-lu/:
+    post:
+      operationId: notifications_marquer_lu_create
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarquerLu'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MarquerLu'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MarquerLu'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarquerLu'
+          description: ''
+  /api/notifications/non-lues/count/:
+    get:
+      operationId: notifications_non_lues_count_retrieve
+      description: GET /api/notifications/non-lues/count/
+      tags:
+      - notifications
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/paiements/:
+    get:
+      operationId: paiements_list
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: query
+        name: contrat
+        schema:
+          type: integer
+      - in: query
+        name: est_partiel
+        schema:
+          type: boolean
+      - in: query
+        name: mode_paiement
+        schema:
+          type: string
+          nullable: true
+          title: Mode de paiement
+          enum:
+          - AIRTEL_MONEY
+          - CHEQUE
+          - ESPECE
+          - MVOLA
+          - ORANGE_MONEY
+          - VIREMENT
+        description: |-
+          * `MVOLA` - Mvola
+          * `ORANGE_MONEY` - Orange Money
+          * `AIRTEL_MONEY` - Airtel Money
+          * `VIREMENT` - Virement
+          * `CHEQUE` - Chèque
+          * `ESPECE` - Espèce
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: statut
+        schema:
+          type: string
+          enum:
+          - ANNULE
+          - EN_ATTENTE
+          - EN_RETARD
+          - PARTIEL
+          - PAYE
+        description: |-
+          * `EN_ATTENTE` - En attente
+          * `PAYE` - Payé
+          * `PARTIEL` - Partiel
+          * `EN_RETARD` - En retard
+          * `ANNULE` - Annulé
+      tags:
+      - paiements
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPaiementList'
+          description: ''
+    post:
+      operationId: paiements_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      tags:
+      - paiements
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Paiement'
+          description: ''
+  /api/paiements/{id}/:
+    get:
+      operationId: paiements_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Paiement.
+        required: true
+      tags:
+      - paiements
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Paiement'
+          description: ''
+    put:
+      operationId: paiements_update
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Paiement.
+        required: true
+      tags:
+      - paiements
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Paiement'
+          description: ''
+    patch:
+      operationId: paiements_partial_update
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Paiement.
+        required: true
+      tags:
+      - paiements
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPaiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPaiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPaiement'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Paiement'
+          description: ''
+    delete:
+      operationId: paiements_destroy
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Paiement.
+        required: true
+      tags:
+      - paiements
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/paiements/{id}/annuler/:
+    post:
+      operationId: paiements_annuler_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Paiement.
+        required: true
+      tags:
+      - paiements
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Paiement'
+          description: ''
+  /api/paiements/{id}/quittance/:
+    get:
+      operationId: paiements_quittance_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Paiement.
+        required: true
+      tags:
+      - paiements
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Paiement'
+          description: ''
+  /api/paiements/{id}/refuser/:
+    post:
+      operationId: paiements_refuser_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Paiement.
+        required: true
+      tags:
+      - paiements
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Paiement'
+          description: ''
+  /api/paiements/{id}/valider/:
+    post:
+      operationId: paiements_valider_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Paiement.
+        required: true
+      tags:
+      - paiements
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Paiement'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Paiement'
+          description: ''
+  /api/paiements/impayes/:
+    get:
+      operationId: paiements_impayes_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      tags:
+      - paiements
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Paiement'
+          description: ''
+  /api/paiements/stats/:
+    get:
+      operationId: paiements_stats_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      tags:
+      - paiements
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Paiement'
+          description: ''
+  /api/profil/:
+    get:
+      operationId: profil_retrieve
+      description: Mixin standard pour uniformiser les réponses API dans toutes les
+        applications.
+      tags:
+      - profil
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Utilisateur'
+          description: ''
+    put:
+      operationId: profil_update
+      description: Mixin standard pour uniformiser les réponses API dans toutes les
+        applications.
+      tags:
+      - profil
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Utilisateur'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Utilisateur'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Utilisateur'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Utilisateur'
+          description: ''
+    patch:
+      operationId: profil_partial_update
+      description: Mixin standard pour uniformiser les réponses API dans toutes les
+        applications.
+      tags:
+      - profil
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUtilisateur'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUtilisateur'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUtilisateur'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Utilisateur'
+          description: ''
+  /api/profil/changer-mot-de-passe/:
+    post:
+      operationId: profil_changer_mot_de_passe_create
+      description: Changement de mot de passe (nécessite l'ancien mot de passe)
+      tags:
+      - profil
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/profil/modifier/:
+    put:
+      operationId: profil_modifier_update
+      description: Mixin standard pour uniformiser les réponses API dans toutes les
+        applications.
+      tags:
+      - profil
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UtilisateurUpdate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UtilisateurUpdate'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UtilisateurUpdate'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilisateurUpdate'
+          description: ''
+  /api/profil/photo/:
+    post:
+      operationId: profil_photo_create
+      description: Mixin standard pour uniformiser les réponses API dans toutes les
+        applications.
+      tags:
+      - profil
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UpdateProfilePhoto'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UpdateProfilePhoto'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateProfilePhoto'
+          description: ''
+  /api/profil/photo/supprimer/:
+    delete:
+      operationId: profil_photo_supprimer_destroy
+      description: Suppression de la photo de profil
+      tags:
+      - profil
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/proprietaires/:
+    get:
+      operationId: proprietaires_retrieve
+      description: Liste de tous les propriétaires (agent/admin uniquement)
+      tags:
+      - proprietaires
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proprietaire'
+          description: ''
+  /api/proprietaires/{id}/:
+    get:
+      operationId: proprietaires_retrieve_2
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - proprietaires
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proprietaire'
+          description: ''
+    put:
+      operationId: proprietaires_update
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - proprietaires
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Proprietaire'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Proprietaire'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Proprietaire'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proprietaire'
+          description: ''
+    delete:
+      operationId: proprietaires_destroy
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - proprietaires
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/proprietaires/me/:
+    get:
+      operationId: proprietaires_me_retrieve
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      tags:
+      - proprietaires
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proprietaire'
+          description: ''
+    put:
+      operationId: proprietaires_me_update
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      tags:
+      - proprietaires
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Proprietaire'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Proprietaire'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Proprietaire'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proprietaire'
+          description: ''
+    delete:
+      operationId: proprietaires_me_destroy
+      description: Vue générique pour la consultation, modification et suppression
+        des profils.
+      tags:
+      - proprietaires
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/proprietaires/register/:
+    post:
+      operationId: proprietaires_register_create
+      description: Inscription des propriétaires (en attente de validation).
+      tags:
+      - proprietaires
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Proprietaire'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Proprietaire'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Proprietaire'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proprietaire'
+          description: ''
+  /api/reporting/stats/:
+    get:
+      operationId: reporting_stats_retrieve
+      description: Statistiques globales (biens, contrats, paiements, utilisateurs)
+      tags:
+      - reporting
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/reservations/:
+    get:
+      operationId: reservations_list
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: query
+        name: bien
+        schema:
+          type: integer
+      - in: query
+        name: locataire
+        schema:
+          type: integer
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: statut
+        schema:
+          type: string
+          enum:
+          - ANNULEE
+          - EN_ATTENTE
+          - TRAITEE
+        description: |-
+          * `EN_ATTENTE` - En attente
+          * `TRAITEE` - Traitée
+          * `ANNULEE` - Annulée
+      - in: query
+        name: type_reservation
+        schema:
+          type: string
+          title: Type de réservation
+          enum:
+          - ACHAT
+          - LOCATION
+        description: |-
+          * `LOCATION` - Location
+          * `ACHAT` - Achat
+      tags:
+      - reservations
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReservationDetailList'
+          description: ''
+    post:
+      operationId: reservations_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      tags:
+      - reservations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reservation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Reservation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Reservation'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+  /api/reservations/{id}/:
+    get:
+      operationId: reservations_retrieve
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Réservation.
+        required: true
+      tags:
+      - reservations
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationDetail'
+          description: ''
+    put:
+      operationId: reservations_update
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Réservation.
+        required: true
+      tags:
+      - reservations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reservation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Reservation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Reservation'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+    patch:
+      operationId: reservations_partial_update
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Réservation.
+        required: true
+      tags:
+      - reservations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedReservation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedReservation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedReservation'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+    delete:
+      operationId: reservations_destroy
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Réservation.
+        required: true
+      tags:
+      - reservations
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/reservations/{id}/repondre/:
+    post:
+      operationId: reservations_repondre_create
+      description: |-
+        Mixin de filtrage du QuerySet selon le rôle de l'utilisateur (ADMIN, AGENT, PROPRIETAIRE, LOCATAIRE).
+        Paramétrable via owner_field et tenant_field.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Réservation.
+        required: true
+      tags:
+      - reservations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reservation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Reservation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Reservation'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+          description: ''
+  /api/schema/:
+    get:
+      operationId: schema_retrieve
+      description: |-
+        OpenApi3 schema for this API. Format can be selected via content negotiation.
+
+        - YAML: application/vnd.oai.openapi
+        - JSON: application/vnd.oai.openapi+json
+      parameters:
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - yaml
+      - in: query
+        name: lang
+        schema:
+          type: string
+          enum:
+          - af
+          - ar
+          - ar-dz
+          - ast
+          - az
+          - be
+          - bg
+          - bn
+          - br
+          - bs
+          - ca
+          - ckb
+          - cs
+          - cy
+          - da
+          - de
+          - dsb
+          - el
+          - en
+          - en-au
+          - en-gb
+          - eo
+          - es
+          - es-ar
+          - es-co
+          - es-mx
+          - es-ni
+          - es-ve
+          - et
+          - eu
+          - fa
+          - fi
+          - fr
+          - fy
+          - ga
+          - gd
+          - gl
+          - he
+          - hi
+          - hr
+          - hsb
+          - hu
+          - hy
+          - ia
+          - id
+          - ig
+          - io
+          - is
+          - it
+          - ja
+          - ka
+          - kab
+          - kk
+          - km
+          - kn
+          - ko
+          - ky
+          - lb
+          - lt
+          - lv
+          - mk
+          - ml
+          - mn
+          - mr
+          - ms
+          - my
+          - nb
+          - ne
+          - nl
+          - nn
+          - os
+          - pa
+          - pl
+          - pt
+          - pt-br
+          - ro
+          - ru
+          - sk
+          - sl
+          - sq
+          - sr
+          - sr-latn
+          - sv
+          - sw
+          - ta
+          - te
+          - tg
+          - th
+          - tk
+          - tr
+          - tt
+          - udm
+          - ug
+          - uk
+          - ur
+          - uz
+          - vi
+          - zh-hans
+          - zh-hant
+      tags:
+      - schema
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/vnd.oai.openapi:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/yaml:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/vnd.oai.openapi+json:
+              schema:
+                type: object
+                additionalProperties: {}
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/status/:
+    get:
+      operationId: status_list
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - status
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedStatusList'
+          description: ''
+    post:
+      operationId: status_create
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      tags:
+      - status
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Status'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Status'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Status'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+          description: ''
+  /api/status/{id}/:
+    get:
+      operationId: status_retrieve
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Statut.
+        required: true
+      tags:
+      - status
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+          description: ''
+    put:
+      operationId: status_update
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Statut.
+        required: true
+      tags:
+      - status
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Status'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Status'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Status'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+          description: ''
+    patch:
+      operationId: status_partial_update
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Statut.
+        required: true
+      tags:
+      - status
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedStatus'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedStatus'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedStatus'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+          description: ''
+    delete:
+      operationId: status_destroy
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Statut.
+        required: true
+      tags:
+      - status
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+  /api/tous-utilisateurs/:
+    get:
+      operationId: tous_utilisateurs_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - tous-utilisateurs
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBasicUserList'
+          description: ''
+    post:
+      operationId: tous_utilisateurs_create
+      tags:
+      - tous-utilisateurs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BasicUser'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BasicUser'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BasicUser'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BasicUser'
+          description: ''
+  /api/tous-utilisateurs/{id}/:
+    get:
+      operationId: tous_utilisateurs_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - tous-utilisateurs
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BasicUser'
+          description: ''
+    put:
+      operationId: tous_utilisateurs_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - tous-utilisateurs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BasicUser'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BasicUser'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BasicUser'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BasicUser'
+          description: ''
+    patch:
+      operationId: tous_utilisateurs_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - tous-utilisateurs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedBasicUser'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedBasicUser'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedBasicUser'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BasicUser'
+          description: ''
+    delete:
+      operationId: tous_utilisateurs_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - tous-utilisateurs
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/transactions/:
+    get:
+      operationId: transactions_list
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - transactions
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTransactionList'
+          description: ''
+    post:
+      operationId: transactions_create
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      tags:
+      - transactions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Transaction'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Transaction'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Transaction'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+          description: ''
+  /api/transactions/{id}/:
+    get:
+      operationId: transactions_retrieve
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Transaction.
+        required: true
+      tags:
+      - transactions
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+          description: ''
+    put:
+      operationId: transactions_update
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Transaction.
+        required: true
+      tags:
+      - transactions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Transaction'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Transaction'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Transaction'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+          description: ''
+    patch:
+      operationId: transactions_partial_update
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Transaction.
+        required: true
+      tags:
+      - transactions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTransaction'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedTransaction'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedTransaction'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+          description: ''
+    delete:
+      operationId: transactions_destroy
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Transaction.
+        required: true
+      tags:
+      - transactions
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+  /api/types-biens/:
+    get:
+      operationId: types_biens_list
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - types-biens
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTypeBienList'
+          description: ''
+    post:
+      operationId: types_biens_create
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      tags:
+      - types-biens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TypeBien'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TypeBien'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TypeBien'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TypeBien'
+          description: ''
+  /api/types-biens/{id}/:
+    get:
+      operationId: types_biens_retrieve
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Type de bien.
+        required: true
+      tags:
+      - types-biens
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TypeBien'
+          description: ''
+    put:
+      operationId: types_biens_update
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Type de bien.
+        required: true
+      tags:
+      - types-biens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TypeBien'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TypeBien'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TypeBien'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TypeBien'
+          description: ''
+    patch:
+      operationId: types_biens_partial_update
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Type de bien.
+        required: true
+      tags:
+      - types-biens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTypeBien'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedTypeBien'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedTypeBien'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TypeBien'
+          description: ''
+    delete:
+      operationId: types_biens_destroy
+      description: ViewSet de base pour les dictionnaires référentiels simples (Status,
+        Transaction, TypeBien).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Type de bien.
+        required: true
+      tags:
+      - types-biens
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+  /api/utilisateurs/{id}/activer/:
+    post:
+      operationId: utilisateurs_activer_create
+      description: |-
+        Activation manuelle d'un compte PROPRIETAIRE ou AGENT créé inactif
+        (agent/admin uniquement).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - utilisateurs
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+components:
+  schemas:
+    AgentRegister:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        nom:
+          type: string
+          maxLength: 100
+        prenoms:
+          type: string
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+        telephone:
+          type: string
+      required:
+      - email
+      - nom
+      - password
+      - prenoms
+    BasicUser:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          title: Adresse email
+          maxLength: 254
+        nom:
+          type: string
+          maxLength: 100
+        prenoms:
+          type: string
+          title: Prénoms
+          maxLength: 150
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          title: Rôle
+        is_active:
+          type: boolean
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de création
+        photo_profil:
+          type: string
+          format: uri
+          nullable: true
+          title: Photo de profil
+          description: 'Photo de profil (optionnel). Formats acceptés : JPG, PNG,
+            GIF'
+          pattern: (?:jpg|jpeg|png|gif)$
+        telephone:
+          type: string
+          nullable: true
+          title: Téléphone
+          maxLength: 30
+      required:
+      - date_creation
+      - email
+      - id
+      - nom
+      - prenoms
+    Bien:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        proprietaire:
+          allOf:
+          - $ref: '#/components/schemas/ProprietaireSimple'
+          readOnly: true
+        proprietaire_id:
+          type: integer
+          writeOnly: true
+          description: Requis pour un agent ou administrateur ; interdit pour un propriétaires.
+        titre:
+          type: string
+          maxLength: 200
+        type:
+          allOf:
+          - $ref: '#/components/schemas/Type57cEnum'
+          title: Type de bien
+        mode_transaction:
+          allOf:
+          - $ref: '#/components/schemas/ModeTransactionEnum'
+          title: Mode de transaction
+        adresse:
+          type: string
+          maxLength: 255
+        surface:
+          type: number
+          format: double
+          title: Surface (m²)
+        nombre_pieces:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+          nullable: true
+          title: Nombre de pièces
+        loyer_mensuel:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        prix:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          nullable: true
+          title: Prix de vente
+        statut:
+          $ref: '#/components/schemas/Statut3b2Enum'
+        photos:
+          nullable: true
+      required:
+      - adresse
+      - id
+      - proprietaire
+      - surface
+      - titre
+      - type
+    BienList:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        titre:
+          type: string
+          maxLength: 200
+        type:
+          allOf:
+          - $ref: '#/components/schemas/Type57cEnum'
+          title: Type de bien
+        mode_transaction:
+          allOf:
+          - $ref: '#/components/schemas/ModeTransactionEnum'
+          title: Mode de transaction
+        adresse:
+          type: string
+          maxLength: 255
+        surface:
+          type: number
+          format: double
+          title: Surface (m²)
+        nombre_pieces:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+          nullable: true
+          title: Nombre de pièces
+        loyer_mensuel:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        prix:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          nullable: true
+          title: Prix de vente
+        statut:
+          $ref: '#/components/schemas/Statut3b2Enum'
+        proprietaire:
+          allOf:
+          - $ref: '#/components/schemas/BienProprietaire'
+          readOnly: true
+        photos:
+          nullable: true
+        photo_cover:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - adresse
+      - id
+      - photo_cover
+      - proprietaire
+      - surface
+      - titre
+      - type
+    BienProprietaire:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nom:
+          type: string
+          readOnly: true
+        prenoms:
+          type: string
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+      required:
+      - email
+      - id
+      - nom
+      - prenoms
+    BlankEnum:
+      enum:
+      - ''
+    Contrat:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        bien:
+          type: integer
+          title: Bien concerné
+        locataire:
+          type: integer
+          title: Locataire / Acheteur
+        type_contrat:
+          allOf:
+          - $ref: '#/components/schemas/TypeContratEnum'
+          title: Type de contrat
+        type_paiement_achat:
+          nullable: true
+          title: Type de paiement (achat)
+          oneOf:
+          - $ref: '#/components/schemas/TypePaiementAchatEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        date_debut:
+          type: string
+          format: date
+          nullable: true
+          title: Date de début
+        date_fin:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date de fin
+        date_paiement:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date de paiement
+        loyer:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          title: Loyer mensuel
+        depot_garantie:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          title: Dépôt de garantie
+        prix:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          nullable: true
+          title: Prix de vente
+        statut:
+          $ref: '#/components/schemas/Statut759Enum'
+        document_pdf:
+          type: string
+          nullable: true
+          title: Chemin du document PDF
+          maxLength: 255
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Créé le
+      required:
+      - bien
+      - date_creation
+      - date_fin
+      - date_paiement
+      - id
+      - locataire
+    ContratList:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        bien:
+          type: integer
+          title: Bien concerné
+        bien_titre:
+          type: string
+          readOnly: true
+        bien_type:
+          type: string
+          readOnly: true
+        locataire:
+          type: integer
+          title: Locataire / Acheteur
+        locataire_user_id:
+          type: integer
+          readOnly: true
+        locataire_nom:
+          type: string
+          readOnly: true
+        locataire_prenoms:
+          type: string
+          readOnly: true
+        proprietaire_user_id:
+          type: integer
+          readOnly: true
+        proprietaire_nom:
+          type: string
+          readOnly: true
+        type_contrat:
+          allOf:
+          - $ref: '#/components/schemas/TypeContratEnum'
+          title: Type de contrat
+        type_paiement_achat:
+          nullable: true
+          title: Type de paiement (achat)
+          oneOf:
+          - $ref: '#/components/schemas/TypePaiementAchatEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        date_debut:
+          type: string
+          format: date
+          nullable: true
+          title: Date de début
+        date_fin:
+          type: string
+          format: date
+          nullable: true
+          title: Date de fin
+        date_paiement:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date de paiement
+        loyer:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          title: Loyer mensuel
+        depot_garantie:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          title: Dépôt de garantie
+        prix:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          nullable: true
+          title: Prix de vente
+        statut:
+          $ref: '#/components/schemas/Statut759Enum'
+        document_pdf:
+          type: string
+          nullable: true
+          title: Chemin du document PDF
+          maxLength: 255
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Créé le
+      required:
+      - bien
+      - bien_titre
+      - bien_type
+      - date_creation
+      - date_paiement
+      - id
+      - locataire
+      - locataire_nom
+      - locataire_prenoms
+      - locataire_user_id
+      - proprietaire_nom
+      - proprietaire_user_id
+    DemandePaiement:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        locataire:
+          type: integer
+          readOnly: true
+          title: Locataire demandeur
+        locataire_nom:
+          type: string
+          readOnly: true
+        locataire_email:
+          type: string
+          readOnly: true
+        facture:
+          type: integer
+          title: Facture / Échéance concernée
+        bien_titre:
+          type: string
+          readOnly: true
+        date_echeance_facture:
+          type: string
+          format: date
+          readOnly: true
+        mois_echeance_facture:
+          type: string
+          readOnly: true
+        statut_facture:
+          type: string
+          readOnly: true
+        montant:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          title: Montant à payer
+          description: Montant exact de la facture
+        date_demande:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de demande
+        moyen_paiement:
+          allOf:
+          - $ref: '#/components/schemas/MoyenPaiementEnum'
+          title: Moyen de paiement
+          description: |-
+            Moyen de paiement Mobile Money (Mvola, Orange Money, Airtel Money)
+
+            * `MVOLA` - Mvola
+            * `ORANGE_MONEY` - Orange Money
+            * `AIRTEL_MONEY` - Airtel Money
+        statut:
+          allOf:
+          - $ref: '#/components/schemas/Statut601Enum'
+          readOnly: true
+          title: Statut de la demande
+        telephone:
+          type: string
+          nullable: true
+          title: Numéro Mobile Money
+          description: Numéro utilisé pour la transaction Mobile Money
+          maxLength: 20
+        reference:
+          type: string
+          nullable: true
+          title: Référence de transaction
+          description: Référence ou code de transaction Mobile Money
+          maxLength: 100
+        date_traitement:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Date de traitement
+        motif_refus:
+          type: string
+          readOnly: true
+          nullable: true
+          title: Motif de refus
+      required:
+      - bien_titre
+      - date_demande
+      - date_echeance_facture
+      - date_traitement
+      - facture
+      - id
+      - locataire
+      - locataire_email
+      - locataire_nom
+      - mois_echeance_facture
+      - montant
+      - motif_refus
+      - moyen_paiement
+      - statut
+      - statut_facture
+    DemandePaiementCreate:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        facture:
+          type: integer
+          title: Facture / Échéance concernée
+        montant:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+        moyen_paiement:
+          allOf:
+          - $ref: '#/components/schemas/MoyenPaiementEnum'
+          title: Moyen de paiement
+          description: |-
+            Moyen de paiement Mobile Money (Mvola, Orange Money, Airtel Money)
+
+            * `MVOLA` - Mvola
+            * `ORANGE_MONEY` - Orange Money
+            * `AIRTEL_MONEY` - Airtel Money
+        telephone:
+          type: string
+          nullable: true
+          title: Numéro Mobile Money
+          description: Numéro utilisé pour la transaction Mobile Money
+          maxLength: 20
+        reference:
+          type: string
+          nullable: true
+          title: Référence de transaction
+          description: Référence ou code de transaction Mobile Money
+          maxLength: 100
+        date_demande:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de demande
+        statut:
+          allOf:
+          - $ref: '#/components/schemas/Statut601Enum'
+          readOnly: true
+          title: Statut de la demande
+      required:
+      - date_demande
+      - facture
+      - id
+      - moyen_paiement
+      - statut
+    Locataire:
+      type: object
+      description: |-
+        Sérialiseur de base pour les profils liés à un Utilisateur (Locataire, Propriétaire).
+        Centralise les champs d'enregistrement utilisateur et les méthodes d'aide à la création/mise à jour.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        user:
+          allOf:
+          - $ref: '#/components/schemas/Utilisateur'
+          readOnly: true
+        piece_identite:
+          type: string
+          format: uri
+          nullable: true
+          title: Pièce d'identité
+        contact:
+          type: string
+          nullable: true
+          maxLength: 20
+        email:
+          type: string
+          format: email
+          writeOnly: true
+        nom:
+          type: string
+          writeOnly: true
+        prenoms:
+          type: string
+          writeOnly: true
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+        telephone:
+          type: string
+          writeOnly: true
+        photo_profil:
+          type: string
+          format: uri
+          nullable: true
+          writeOnly: true
+      required:
+      - email
+      - id
+      - nom
+      - password
+      - prenoms
+      - user
+    MarquerLu:
+      type: object
+      properties:
+        notification_ids:
+          type: array
+          items:
+            type: integer
+          description: Liste d'IDs à marquer comme lues. Si vide, marque TOUTES les
+            notifications de l'utilisateur.
+    ModePaiementEnum:
+      enum:
+      - MVOLA
+      - ORANGE_MONEY
+      - AIRTEL_MONEY
+      - VIREMENT
+      - CHEQUE
+      - ESPECE
+      type: string
+      description: |-
+        * `MVOLA` - Mvola
+        * `ORANGE_MONEY` - Orange Money
+        * `AIRTEL_MONEY` - Airtel Money
+        * `VIREMENT` - Virement
+        * `CHEQUE` - Chèque
+        * `ESPECE` - Espèce
+    ModeTransactionEnum:
+      enum:
+      - LOCATION
+      - VENTE
+      type: string
+      description: |-
+        * `LOCATION` - Location
+        * `VENTE` - Vente
+    MoyenPaiementEnum:
+      enum:
+      - MVOLA
+      - ORANGE_MONEY
+      - AIRTEL_MONEY
+      type: string
+      description: |-
+        * `MVOLA` - Mvola
+        * `ORANGE_MONEY` - Orange Money
+        * `AIRTEL_MONEY` - Airtel Money
+    NotificationCreate:
+      type: object
+      properties:
+        utilisateur:
+          type: integer
+        type:
+          $ref: '#/components/schemas/NotificationCreateTypeEnum'
+        titre:
+          type: string
+          maxLength: 255
+        message:
+          type: string
+        lien:
+          type: string
+          nullable: true
+          maxLength: 500
+      required:
+      - message
+      - utilisateur
+    NotificationCreateTypeEnum:
+      enum:
+      - CONTRAT_CREE
+      - PAIEMENT_VALIDE
+      - ECHEANCE_PROCHE
+      - PAIEMENT_EN_RETARD
+      - NOUVELLE_RESERVATION
+      - AUTRE
+      type: string
+      description: |-
+        * `CONTRAT_CREE` - Contrat créé
+        * `PAIEMENT_VALIDE` - Paiement validé
+        * `ECHEANCE_PROCHE` - Échéance proche
+        * `PAIEMENT_EN_RETARD` - Paiement en retard
+        * `NOUVELLE_RESERVATION` - Nouvelle réservation
+        * `AUTRE` - Autre
+    NullEnum:
+      enum:
+      - null
+    PaginatedBasicUserList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BasicUser'
+    PaginatedBienListList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BienList'
+    PaginatedContratListList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContratList'
+    PaginatedDemandePaiementList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DemandePaiement'
+    PaginatedPaiementList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Paiement'
+    PaginatedReservationDetailList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReservationDetail'
+    PaginatedStatusList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Status'
+    PaginatedTransactionList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
+    PaginatedTypeBienList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TypeBien'
+    Paiement:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        contrat:
+          type: integer
+          title: Contrat associé
+        num_echeance:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Numéro d'échéance
+          description: Position de cette échéance dans l'échéancier (1 = première)
+        date_echeance:
+          type: string
+          format: date
+          readOnly: true
+          title: Date d'échéance
+          description: Date à laquelle le paiement est attendu
+        date_paiement_prevue:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date de paiement prévue
+          description: Date de paiement prévue générée automatiquement
+        date_paiement:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date de paiement
+          description: Date effective du paiement (remplie lors de l'enregistrement)
+        date_versement_partiel:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date du versement partiel
+          description: Date à laquelle le versement partiel a été effectué
+        montant_attendu:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Montant attendu pour cette échéance (rempli automatiquement
+            par l'échéancier)
+        montant:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          description: Montant payé (doit correspondre au montant attendu du contrat,
+            sauf paiement partiel)
+        montant_paye:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          title: Montant payé
+          description: Montant effectivement payé pour cette échéance
+        montant_restant:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        mode_paiement:
+          nullable: true
+          title: Mode de paiement
+          oneOf:
+          - $ref: '#/components/schemas/ModePaiementEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        reference:
+          type: string
+          nullable: true
+          title: Référence de transaction
+          description: Obligatoire pour les paiements par Mobile Money
+          maxLength: 100
+        statut:
+          $ref: '#/components/schemas/PaiementStatutEnum'
+        est_partiel:
+          type: boolean
+          title: Paiement partiel
+          description: Cocher si le paiement ne couvre pas la totalité du montant
+            attendu
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de création
+        locataire_nom:
+          type: string
+          readOnly: true
+        locataire_user_id:
+          type: integer
+          readOnly: true
+        locataire_id:
+          type: integer
+          readOnly: true
+        proprietaire_user_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        proprietaire_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        proprietaire_nom:
+          type: string
+          readOnly: true
+          nullable: true
+        bien_titre:
+          type: string
+          readOnly: true
+        loyer_contrat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        type_contrat:
+          type: string
+          readOnly: true
+        prix_contrat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        type_paiement_achat:
+          type: string
+          readOnly: true
+          nullable: true
+        est_en_retard:
+          type: boolean
+          readOnly: true
+        message_mois:
+          type: string
+          readOnly: true
+        part_proprietaire:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        commission_agent:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        est_mois_a_venir:
+          type: boolean
+          readOnly: true
+        a_echeance_anterieure_impayee:
+          type: boolean
+          readOnly: true
+        est_eligible_demande:
+          type: boolean
+          readOnly: true
+        demande_en_cours:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+      required:
+      - a_echeance_anterieure_impayee
+      - bien_titre
+      - commission_agent
+      - contrat
+      - date_creation
+      - date_echeance
+      - date_paiement
+      - date_paiement_prevue
+      - date_versement_partiel
+      - demande_en_cours
+      - est_eligible_demande
+      - est_en_retard
+      - est_mois_a_venir
+      - id
+      - locataire_id
+      - locataire_nom
+      - locataire_user_id
+      - loyer_contrat
+      - message_mois
+      - montant
+      - montant_attendu
+      - montant_restant
+      - num_echeance
+      - part_proprietaire
+      - prix_contrat
+      - proprietaire_id
+      - proprietaire_nom
+      - proprietaire_user_id
+      - type_contrat
+      - type_paiement_achat
+    PaiementStatutEnum:
+      enum:
+      - EN_ATTENTE
+      - PAYE
+      - PARTIEL
+      - EN_RETARD
+      - ANNULE
+      type: string
+      description: |-
+        * `EN_ATTENTE` - En attente
+        * `PAYE` - Payé
+        * `PARTIEL` - Partiel
+        * `EN_RETARD` - En retard
+        * `ANNULE` - Annulé
+    PatchedBasicUser:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          title: Adresse email
+          maxLength: 254
+        nom:
+          type: string
+          maxLength: 100
+        prenoms:
+          type: string
+          title: Prénoms
+          maxLength: 150
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          title: Rôle
+        is_active:
+          type: boolean
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de création
+        photo_profil:
+          type: string
+          format: uri
+          nullable: true
+          title: Photo de profil
+          description: 'Photo de profil (optionnel). Formats acceptés : JPG, PNG,
+            GIF'
+          pattern: (?:jpg|jpeg|png|gif)$
+        telephone:
+          type: string
+          nullable: true
+          title: Téléphone
+          maxLength: 30
+    PatchedBien:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        proprietaire:
+          allOf:
+          - $ref: '#/components/schemas/ProprietaireSimple'
+          readOnly: true
+        proprietaire_id:
+          type: integer
+          writeOnly: true
+          description: Requis pour un agent ou administrateur ; interdit pour un propriétaires.
+        titre:
+          type: string
+          maxLength: 200
+        type:
+          allOf:
+          - $ref: '#/components/schemas/Type57cEnum'
+          title: Type de bien
+        mode_transaction:
+          allOf:
+          - $ref: '#/components/schemas/ModeTransactionEnum'
+          title: Mode de transaction
+        adresse:
+          type: string
+          maxLength: 255
+        surface:
+          type: number
+          format: double
+          title: Surface (m²)
+        nombre_pieces:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+          nullable: true
+          title: Nombre de pièces
+        loyer_mensuel:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        prix:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          nullable: true
+          title: Prix de vente
+        statut:
+          $ref: '#/components/schemas/Statut3b2Enum'
+        photos:
+          nullable: true
+    PatchedContrat:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        bien:
+          type: integer
+          title: Bien concerné
+        locataire:
+          type: integer
+          title: Locataire / Acheteur
+        type_contrat:
+          allOf:
+          - $ref: '#/components/schemas/TypeContratEnum'
+          title: Type de contrat
+        type_paiement_achat:
+          nullable: true
+          title: Type de paiement (achat)
+          oneOf:
+          - $ref: '#/components/schemas/TypePaiementAchatEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        date_debut:
+          type: string
+          format: date
+          nullable: true
+          title: Date de début
+        date_fin:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date de fin
+        date_paiement:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date de paiement
+        loyer:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          title: Loyer mensuel
+        depot_garantie:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          title: Dépôt de garantie
+        prix:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          nullable: true
+          title: Prix de vente
+        statut:
+          $ref: '#/components/schemas/Statut759Enum'
+        document_pdf:
+          type: string
+          nullable: true
+          title: Chemin du document PDF
+          maxLength: 255
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Créé le
+    PatchedDemandePaiement:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        locataire:
+          type: integer
+          readOnly: true
+          title: Locataire demandeur
+        locataire_nom:
+          type: string
+          readOnly: true
+        locataire_email:
+          type: string
+          readOnly: true
+        facture:
+          type: integer
+          title: Facture / Échéance concernée
+        bien_titre:
+          type: string
+          readOnly: true
+        date_echeance_facture:
+          type: string
+          format: date
+          readOnly: true
+        mois_echeance_facture:
+          type: string
+          readOnly: true
+        statut_facture:
+          type: string
+          readOnly: true
+        montant:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          title: Montant à payer
+          description: Montant exact de la facture
+        date_demande:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de demande
+        moyen_paiement:
+          allOf:
+          - $ref: '#/components/schemas/MoyenPaiementEnum'
+          title: Moyen de paiement
+          description: |-
+            Moyen de paiement Mobile Money (Mvola, Orange Money, Airtel Money)
+
+            * `MVOLA` - Mvola
+            * `ORANGE_MONEY` - Orange Money
+            * `AIRTEL_MONEY` - Airtel Money
+        statut:
+          allOf:
+          - $ref: '#/components/schemas/Statut601Enum'
+          readOnly: true
+          title: Statut de la demande
+        telephone:
+          type: string
+          nullable: true
+          title: Numéro Mobile Money
+          description: Numéro utilisé pour la transaction Mobile Money
+          maxLength: 20
+        reference:
+          type: string
+          nullable: true
+          title: Référence de transaction
+          description: Référence ou code de transaction Mobile Money
+          maxLength: 100
+        date_traitement:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Date de traitement
+        motif_refus:
+          type: string
+          readOnly: true
+          nullable: true
+          title: Motif de refus
+    PatchedPaiement:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        contrat:
+          type: integer
+          title: Contrat associé
+        num_echeance:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Numéro d'échéance
+          description: Position de cette échéance dans l'échéancier (1 = première)
+        date_echeance:
+          type: string
+          format: date
+          readOnly: true
+          title: Date d'échéance
+          description: Date à laquelle le paiement est attendu
+        date_paiement_prevue:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date de paiement prévue
+          description: Date de paiement prévue générée automatiquement
+        date_paiement:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date de paiement
+          description: Date effective du paiement (remplie lors de l'enregistrement)
+        date_versement_partiel:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: Date du versement partiel
+          description: Date à laquelle le versement partiel a été effectué
+        montant_attendu:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Montant attendu pour cette échéance (rempli automatiquement
+            par l'échéancier)
+        montant:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          description: Montant payé (doit correspondre au montant attendu du contrat,
+            sauf paiement partiel)
+        montant_paye:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          title: Montant payé
+          description: Montant effectivement payé pour cette échéance
+        montant_restant:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        mode_paiement:
+          nullable: true
+          title: Mode de paiement
+          oneOf:
+          - $ref: '#/components/schemas/ModePaiementEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        reference:
+          type: string
+          nullable: true
+          title: Référence de transaction
+          description: Obligatoire pour les paiements par Mobile Money
+          maxLength: 100
+        statut:
+          $ref: '#/components/schemas/PaiementStatutEnum'
+        est_partiel:
+          type: boolean
+          title: Paiement partiel
+          description: Cocher si le paiement ne couvre pas la totalité du montant
+            attendu
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de création
+        locataire_nom:
+          type: string
+          readOnly: true
+        locataire_user_id:
+          type: integer
+          readOnly: true
+        locataire_id:
+          type: integer
+          readOnly: true
+        proprietaire_user_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        proprietaire_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        proprietaire_nom:
+          type: string
+          readOnly: true
+          nullable: true
+        bien_titre:
+          type: string
+          readOnly: true
+        loyer_contrat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        type_contrat:
+          type: string
+          readOnly: true
+        prix_contrat:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        type_paiement_achat:
+          type: string
+          readOnly: true
+          nullable: true
+        est_en_retard:
+          type: boolean
+          readOnly: true
+        message_mois:
+          type: string
+          readOnly: true
+        part_proprietaire:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        commission_agent:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        est_mois_a_venir:
+          type: boolean
+          readOnly: true
+        a_echeance_anterieure_impayee:
+          type: boolean
+          readOnly: true
+        est_eligible_demande:
+          type: boolean
+          readOnly: true
+        demande_en_cours:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+    PatchedReservation:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        locataire:
+          type: integer
+          readOnly: true
+        bien:
+          type: integer
+          title: Bien concerné
+        commentaire:
+          type: string
+          description: Commentaire ou message du locataire.
+        type_reservation:
+          allOf:
+          - $ref: '#/components/schemas/TypeReservationEnum'
+          title: Type de réservation
+        statut:
+          allOf:
+          - $ref: '#/components/schemas/Statut3b4Enum'
+          readOnly: true
+        reponse_admin:
+          type: string
+          readOnly: true
+          title: Réponse de l'administrateur
+          description: Réponse de l'admin ou de l'agent immobilier au locataire.
+        contrat:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Contrat associé
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de création
+    PatchedStatus:
+      type: object
+      description: |-
+        Sérialiseur de base pour les modèles référentiels simples (Status, Transaction, TypeBien).
+        Mutualise la validation d'unicité insensible à la casse et la vérification de longueur minimale.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        typeStatus:
+          type: string
+          title: Type de statut
+          maxLength: 100
+    PatchedTransaction:
+      type: object
+      description: |-
+        Sérialiseur de base pour les modèles référentiels simples (Status, Transaction, TypeBien).
+        Mutualise la validation d'unicité insensible à la casse et la vérification de longueur minimale.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nomTransaction:
+          type: string
+          title: Nom de la transaction
+          maxLength: 100
+    PatchedTypeBien:
+      type: object
+      description: |-
+        Sérialiseur de base pour les modèles référentiels simples (Status, Transaction, TypeBien).
+        Mutualise la validation d'unicité insensible à la casse et la vérification de longueur minimale.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        designation:
+          type: string
+          title: Désignation
+          maxLength: 100
+    PatchedUtilisateur:
+      type: object
+      description: 'Profil complet : consultation et modification (y compris la photo).'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Adresse email
+        nom:
+          type: string
+          maxLength: 100
+        prenoms:
+          type: string
+          title: Prénoms
+          maxLength: 150
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+          title: Rôle
+        telephone:
+          type: string
+          nullable: true
+          title: Téléphone
+          maxLength: 30
+        photo_profil:
+          type: string
+          format: uri
+          nullable: true
+          writeOnly: true
+          title: Photo de profil
+          description: 'Photo de profil (optionnel). Formats acceptés : JPG, PNG,
+            GIF'
+          pattern: (?:jpg|jpeg|png|gif)$
+        photo_url:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de création
+    Proprietaire:
+      type: object
+      description: |-
+        Sérialiseur de base pour les profils liés à un Utilisateur (Locataire, Propriétaire).
+        Centralise les champs d'enregistrement utilisateur et les méthodes d'aide à la création/mise à jour.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        user:
+          allOf:
+          - $ref: '#/components/schemas/Utilisateur'
+          readOnly: true
+        iban:
+          type: string
+          maxLength: 34
+        contact:
+          type: string
+          nullable: true
+          maxLength: 20
+        email:
+          type: string
+          format: email
+          writeOnly: true
+        nom:
+          type: string
+          writeOnly: true
+        prenoms:
+          type: string
+          writeOnly: true
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+        telephone:
+          type: string
+          writeOnly: true
+        photo_profil:
+          type: string
+          format: uri
+          nullable: true
+          writeOnly: true
+      required:
+      - email
+      - iban
+      - id
+      - nom
+      - password
+      - prenoms
+      - user
+    ProprietaireSimple:
+      type: object
+      description: 'Version simplifiée pour les listes (ex : filtre des biens par
+        propriétaire).'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        user:
+          allOf:
+          - $ref: '#/components/schemas/UtilisateurSimple'
+          readOnly: true
+        iban:
+          type: string
+          maxLength: 34
+        contact:
+          type: string
+          nullable: true
+          maxLength: 20
+      required:
+      - iban
+      - id
+      - user
+    Reservation:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        locataire:
+          type: integer
+          readOnly: true
+        bien:
+          type: integer
+          title: Bien concerné
+        commentaire:
+          type: string
+          description: Commentaire ou message du locataire.
+        type_reservation:
+          allOf:
+          - $ref: '#/components/schemas/TypeReservationEnum'
+          title: Type de réservation
+        statut:
+          allOf:
+          - $ref: '#/components/schemas/Statut3b4Enum'
+          readOnly: true
+        reponse_admin:
+          type: string
+          readOnly: true
+          title: Réponse de l'administrateur
+          description: Réponse de l'admin ou de l'agent immobilier au locataire.
+        contrat:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Contrat associé
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de création
+      required:
+      - bien
+      - contrat
+      - date_creation
+      - id
+      - locataire
+      - reponse_admin
+      - statut
+      - type_reservation
+    ReservationDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        locataire:
+          type: integer
+        bien:
+          type: integer
+          title: Bien concerné
+        commentaire:
+          type: string
+          description: Commentaire ou message du locataire.
+        type_reservation:
+          allOf:
+          - $ref: '#/components/schemas/TypeReservationEnum'
+          title: Type de réservation
+        statut:
+          $ref: '#/components/schemas/Statut3b4Enum'
+        reponse_admin:
+          type: string
+          title: Réponse de l'administrateur
+          description: Réponse de l'admin ou de l'agent immobilier au locataire.
+        contrat:
+          type: integer
+          nullable: true
+          title: Contrat associé
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de création
+        locataire_nom:
+          type: string
+          readOnly: true
+        locataire_prenoms:
+          type: string
+          readOnly: true
+        locataire_email:
+          type: string
+          readOnly: true
+        locataire_telephone:
+          type: string
+          readOnly: true
+          default: ''
+        bien_titre:
+          type: string
+          readOnly: true
+        bien_type:
+          type: string
+          readOnly: true
+        bien_adresse:
+          type: string
+          readOnly: true
+        bien_surface:
+          type: number
+          format: double
+          readOnly: true
+        bien_loyer_mensuel:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        bien_prix:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,13}(?:\.\d{0,2})?$
+          readOnly: true
+        bien_mode_transaction:
+          type: string
+          readOnly: true
+        bien_statut:
+          type: string
+          readOnly: true
+        bien_nombre_pieces:
+          type: integer
+          readOnly: true
+      required:
+      - bien
+      - bien_adresse
+      - bien_loyer_mensuel
+      - bien_mode_transaction
+      - bien_nombre_pieces
+      - bien_prix
+      - bien_statut
+      - bien_surface
+      - bien_titre
+      - bien_type
+      - date_creation
+      - id
+      - locataire
+      - locataire_email
+      - locataire_nom
+      - locataire_prenoms
+      - locataire_telephone
+      - type_reservation
+    RoleEnum:
+      enum:
+      - ADMIN
+      - AGENT
+      - PROPRIETAIRE
+      - LOCATAIRE
+      type: string
+      description: |-
+        * `ADMIN` - Administrateur
+        * `AGENT` - Agent immobilier
+        * `PROPRIETAIRE` - Propriétaire
+        * `LOCATAIRE` - Locataire
+    Status:
+      type: object
+      description: |-
+        Sérialiseur de base pour les modèles référentiels simples (Status, Transaction, TypeBien).
+        Mutualise la validation d'unicité insensible à la casse et la vérification de longueur minimale.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        typeStatus:
+          type: string
+          title: Type de statut
+          maxLength: 100
+      required:
+      - id
+      - typeStatus
+    Statut3b2Enum:
+      enum:
+      - DISPONIBLE
+      - LOUE
+      - VENDU
+      - EN_TRAVAUX
+      - RESERVE
+      type: string
+      description: |-
+        * `DISPONIBLE` - Disponible
+        * `LOUE` - Loué
+        * `VENDU` - Vendu
+        * `EN_TRAVAUX` - En travaux
+        * `RESERVE` - Réservé
+    Statut3b4Enum:
+      enum:
+      - EN_ATTENTE
+      - TRAITEE
+      - ANNULEE
+      type: string
+      description: |-
+        * `EN_ATTENTE` - En attente
+        * `TRAITEE` - Traitée
+        * `ANNULEE` - Annulée
+    Statut601Enum:
+      enum:
+      - EN_ATTENTE
+      - VALIDE
+      - REFUSE
+      - ANNULE
+      type: string
+      description: |-
+        * `EN_ATTENTE` - En attente
+        * `VALIDE` - Validée
+        * `REFUSE` - Refusée
+        * `ANNULE` - Annulée
+    Statut759Enum:
+      enum:
+      - RESERVE
+      - ACTIF
+      - RESILIE
+      - TERMINE
+      - VENDU
+      type: string
+      description: |-
+        * `RESERVE` - Réservé
+        * `ACTIF` - Actif
+        * `RESILIE` - Résilié
+        * `TERMINE` - Terminé
+        * `VENDU` - Vendu
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    Transaction:
+      type: object
+      description: |-
+        Sérialiseur de base pour les modèles référentiels simples (Status, Transaction, TypeBien).
+        Mutualise la validation d'unicité insensible à la casse et la vérification de longueur minimale.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nomTransaction:
+          type: string
+          title: Nom de la transaction
+          maxLength: 100
+      required:
+      - id
+      - nomTransaction
+    Type57cEnum:
+      enum:
+      - APPARTEMENT
+      - MAISON
+      - LOCAL_COMMERCIAL
+      - TERRAIN
+      type: string
+      description: |-
+        * `APPARTEMENT` - Appartement
+        * `MAISON` - Maison
+        * `LOCAL_COMMERCIAL` - Local commercial
+        * `TERRAIN` - Terrain
+    TypeBien:
+      type: object
+      description: |-
+        Sérialiseur de base pour les modèles référentiels simples (Status, Transaction, TypeBien).
+        Mutualise la validation d'unicité insensible à la casse et la vérification de longueur minimale.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        designation:
+          type: string
+          title: Désignation
+          maxLength: 100
+      required:
+      - designation
+      - id
+    TypeContratEnum:
+      enum:
+      - LOCATION
+      - ACHAT
+      type: string
+      description: |-
+        * `LOCATION` - Location
+        * `ACHAT` - Achat
+    TypePaiementAchatEnum:
+      enum:
+      - TOTALITE
+      - PARTIEL
+      type: string
+      description: |-
+        * `TOTALITE` - Totalité
+        * `PARTIEL` - Partiel
+    TypeReservationEnum:
+      enum:
+      - LOCATION
+      - ACHAT
+      type: string
+      description: |-
+        * `LOCATION` - Location
+        * `ACHAT` - Achat
+    UpdateProfilePhoto:
+      type: object
+      description: Mise à jour de la photo de profil uniquement.
+      properties:
+        photo_profil:
+          type: string
+          format: uri
+      required:
+      - photo_profil
+    Utilisateur:
+      type: object
+      description: 'Profil complet : consultation et modification (y compris la photo).'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Adresse email
+        nom:
+          type: string
+          maxLength: 100
+        prenoms:
+          type: string
+          title: Prénoms
+          maxLength: 150
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+          title: Rôle
+        telephone:
+          type: string
+          nullable: true
+          title: Téléphone
+          maxLength: 30
+        photo_profil:
+          type: string
+          format: uri
+          nullable: true
+          writeOnly: true
+          title: Photo de profil
+          description: 'Photo de profil (optionnel). Formats acceptés : JPG, PNG,
+            GIF'
+          pattern: (?:jpg|jpeg|png|gif)$
+        photo_url:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        date_creation:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Date de création
+      required:
+      - date_creation
+      - email
+      - id
+      - is_active
+      - nom
+      - photo_url
+      - prenoms
+      - role
+    UtilisateurSimple:
+      type: object
+      description: 'Version simplifiée pour les listes (ex : sélection d''un locataire
+        dans un contrat).'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          title: Adresse email
+          maxLength: 254
+        nom:
+          type: string
+          maxLength: 100
+        prenoms:
+          type: string
+          title: Prénoms
+          maxLength: 150
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          title: Rôle
+        photo_url:
+          type: string
+          readOnly: true
+      required:
+      - email
+      - id
+      - nom
+      - photo_url
+      - prenoms
+    UtilisateurTokenObtainPair:
+      type: object
+      properties:
+        email:
+          type: string
+          writeOnly: true
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - email
+      - password
+    UtilisateurUpdate:
+      type: object
+      description: |-
+        Mise à jour du profil utilisateur : nom, prénoms, email, téléphone,
+        photo de profil, et changement de mot de passe (avec vérification
+        de l'ancien mot de passe).
+      properties:
+        nom:
+          type: string
+          maxLength: 100
+        prenoms:
+          type: string
+          title: Prénoms
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          title: Adresse email
+          maxLength: 254
+        telephone:
+          type: string
+          nullable: true
+          title: Téléphone
+          maxLength: 30
+        photo_profil:
+          type: string
+          format: uri
+          nullable: true
+        current_password:
+          type: string
+          writeOnly: true
+        new_password:
+          type: string
+          writeOnly: true
+          minLength: 8
+      required:
+      - email
+      - nom
+      - prenoms
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

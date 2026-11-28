@@ -59,6 +59,7 @@ jobs:
               - 'Back-end/**/requirements-test.txt'
               - 'Back-end/**/pytest.ini'
               - 'Back-end/**/.coveragerc'
+              - 'tests/postman/**'
             backend_docker:
               - 'Back-end/**'
             backend_k8s:
@@ -384,6 +385,67 @@ jobs:
           key: ${{ secrets.AWS_EC2_SSH_KEY }}
           envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, AWS_EC2_IP, ENABLE_HPA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL
           script: bash /home/ubuntu/k8s/deploy-backend.sh
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 2b. TESTS D'API POST-DÉPLOIEMENT (Newman / Postman)
+  # ═══════════════════════════════════════════════════════════════════════════
+  api-smoke-tests:
+    name: API Smoke Tests (Newman)
+    needs: [deploy-backend, iac]
+    if: needs.deploy-backend.result == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Newman & Reporters
+        run: npm install -g newman newman-reporter-htmlextra
+
+      - name: Resolve EC2 IP address
+        id: resolve_ip
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION || 'eu-north-1' }}
+          AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
+          STATIC_IP: ${{ secrets.AWS_EC2_IP }}
+          PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
+        run: bash .github/scripts/resolve_ip.sh
+
+      - name: Wait for API service readiness
+        run: |
+          echo "Vérification de la disponibilité de l'API..."
+          for i in {1..30}; do
+            if curl -sf "http://${{ steps.resolve_ip.outputs.ec2_ip }}:8000/api/health/" | grep -q "ok"; then
+              echo "[OK] API opérationnelle !"
+              exit 0
+            fi
+            echo "En attente du démarrage de l'API... ($i/30)"
+            sleep 2
+          done
+          echo "[ERROR] L'API ne répond pas après 60s"
+          exit 1
+
+      - name: Run Newman Smoke Tests
+        run: |
+          newman run tests/postman/api_smoke_tests.json \
+            --env-var "base_url=http://${{ steps.resolve_ip.outputs.ec2_ip }}:8000" \
+            --reporters cli,htmlextra \
+            --reporter-htmlextra-export newman-report.html
+
+      - name: Upload Newman Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: newman-api-report
+          path: newman-report.html
+          retention-days: 7
 
   # ═══════════════════════════════════════════════════════════════════════════
   # 3. BRANCHE FRONTEND (100% Indépendante, après initialisation de l'IaC)

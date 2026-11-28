@@ -1,0 +1,254 @@
+{
+  "info": {
+    "_postman_id": "a823b491-3829-4d2c-8821-gestion-immo-smoke",
+    "name": "API Smoke Tests - Gestion Immobiliere",
+    "description": "Tests post-deploiement automatises via Newman (Health, Docs, Securite)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Healthcheck API (/api/health/)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code est 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Reponse JSON status == ok', function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.status).to.eql('ok');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/health/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "health",
+            ""
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. Healthcheck Root (/health/)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code est 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Reponse JSON status == ok', function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.status).to.eql('ok');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/health/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "health",
+            ""
+          ]
+        }
+      }
+    },
+    {
+      "name": "3. Schema OpenAPI (/api/schema/)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Schema OpenAPI accessible (200 OK)', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Header Content-Type present', function () {",
+              "    pm.expect(pm.response.headers.get('Content-Type')).to.be.a('string');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/schema/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "schema",
+            ""
+          ]
+        }
+      }
+    },
+    {
+      "name": "4. Documentation Swagger UI (/api/docs/)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Swagger UI repond 200 OK', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Contient Swagger UI HTML', function () {",
+              "    pm.expect(pm.response.text()).to.include('swagger-ui');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/docs/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "docs",
+            ""
+          ]
+        }
+      }
+    },
+    {
+      "name": "5. Securite - Rejet non authentifie sur Biens (/api/biens/)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Acces non autorise rejete (401 Unauthorized)', function () {",
+              "    pm.response.to.have.status(401);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/biens/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "biens",
+            ""
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. Securite - Rejet non authentifie sur Contrats (/api/contrats/)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Acces non autorise rejete (401 Unauthorized)', function () {",
+              "    pm.response.to.have.status(401);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/contrats/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "contrats",
+            ""
+          ]
+        }
+      }
+    },
+    {
+      "name": "7. Authentification - Tentative avec mauvais identifiants (/api/auth/login/)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Identifiants invalides rejetes (401 Unauthorized)', function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "pm.test('Reponse contient success: false', function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.success).to.eql(false);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"email\": \"bad_user@invalid.test\",\n    \"password\": \"WrongPassword123!\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/auth/login/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login",
+            ""
+          ]
+        }
+      }
+    }
+  ]
+}
