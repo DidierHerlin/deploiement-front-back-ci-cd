@@ -165,7 +165,7 @@ jobs:
   iac:
     name: "Infrastructure as Code"
     uses: ./.github/workflows/terraform-infra.yml
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && (needs.detect-changes.outputs.backend_deploy == 'true' || needs.detect-changes.outputs.frontend_code == 'true' || needs.detect-changes.outputs.frontend_deploy == 'true' || needs.detect-changes.outputs.infra == 'true')
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && (needs.detect-changes.outputs.backend_deploy == 'true' || needs.detect-changes.outputs.frontend_deploy == 'true' || needs.detect-changes.outputs.infra == 'true')
     needs: detect-changes
     with:
       aws_region: "eu-north-1"
@@ -293,14 +293,8 @@ jobs:
         with:
           projectBaseDir: ./Back-end/configuration
           args: >-
-            -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
-            -Dsonar.host.url=${{ secrets.SONAR_HOST_URL }}
-            -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION }}
             -Dsonar.scm.revision=${{ github.sha }}
             -Dsonar.python.version=3.11
-            -Dsonar.exclusions=**/migrations/**,**/__pycache__/**,**/.pytest_cache/**,manage.py,**/settings.py,wsgi.py,asgi.py,wait_for_db.py,**/test_*.py,**/tests.py,**/test.py,**/tests_*.py,test_reporting.py,test_runner.py,performance_test.py,check_user.py,profile_biens.py,scratch/**,**/media/**,coverage.xml,.coverage,**/*.log,**/*.txt,**/.venv/**,**/venv/**
-            -Dsonar.cpd.exclusions=**/migrations/**,**/test_*.py,**/tests.py,**/test.py,**/tests_*.py,test_reporting.py,**/admin.py,**/apps.py,**/urls.py
-            -Dsonar.coverage.exclusions=**/migrations/**,**/test_*.py,**/tests.py,**/test.py,**/tests_*.py,test_reporting.py,test_runner.py,performance_test.py,check_user.py,profile_biens.py,wait_for_db.py,scratch/**,manage.py,**/settings.py,wsgi.py,asgi.py,**/admin.py,**/apps.py,**/urls.py,**/__init__.py,**/signals.py,**/models.py,**/validators.py,**/permissions.py
 
   backend-docker:
     name: Backend Docker Build
@@ -378,7 +372,6 @@ jobs:
           DB_NAME: "postgres"
           DB_USER: "postgres"
           DB_PORT: "5432"
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           AWS_EC2_IP: ${{ steps.resolve_ip.outputs.ec2_ip }}
           ENABLE_HPA: ${{ secrets.ENABLE_HPA }}
           DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:${{ needs.backend-docker.result == 'success' && github.sha || 'latest' }}
@@ -389,7 +382,7 @@ jobs:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
           username: ubuntu
           key: ${{ secrets.AWS_EC2_SSH_KEY }}
-          envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, DOCKERHUB_USERNAME, AWS_EC2_IP, ENABLE_HPA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL
+          envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, AWS_EC2_IP, ENABLE_HPA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL
           script: bash /home/ubuntu/k8s/deploy-backend.sh
 
   # ═══════════════════════════════════════════════════════════════════════════
@@ -438,8 +431,6 @@ jobs:
     needs: [detect-changes, frontend-build, iac]
     if: always() && needs.detect-changes.outputs.frontend_code == 'true' && (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') && (needs.iac.result == 'success' || needs.iac.result == 'skipped')
     runs-on: ubuntu-latest
-    outputs:
-      ec2_ip: ${{ steps.resolve_ip.outputs.ec2_ip }}
 
     steps:
       - name: Checkout code
@@ -518,12 +509,10 @@ jobs:
       - name: Deploy frontend to AWS
         uses: appleboy/ssh-action@v1.0.3
         env:
-          AWS_EC2_IP: ${{ steps.resolve_ip.outputs.ec2_ip }}
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:${{ needs.frontend-docker.result == 'success' && github.sha || 'latest' }}
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
           username: ubuntu
           key: ${{ secrets.AWS_EC2_SSH_KEY }}
-          envs: AWS_EC2_IP, DOCKERHUB_USERNAME, DOCKER_IMAGE
+          envs: DOCKER_IMAGE
           script: bash /home/ubuntu/k8s/deploy-frontend.sh
