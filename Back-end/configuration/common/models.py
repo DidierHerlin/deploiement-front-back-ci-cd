@@ -2,10 +2,6 @@ from django.db import models
 
 
 class BaseReferentielModel(models.Model):
-    """
-    Modèle abstrait pour les référentiels simples (Status, Transaction, TypeBien).
-    Permet de mutualiser le nettoyage des espaces sans altérer le schéma des tables en base de données.
-    """
     name_field: str = ""
 
     class Meta:

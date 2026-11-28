@@ -5,8 +5,6 @@ ROLES_GESTION = {Utilisateur.Role.ADMIN, Utilisateur.Role.AGENT}
 
 
 class EstGestionnaire(BasePermission):
-    """Accès réservé aux gestionnaires (ADMIN ou AGENT)."""
-
     def has_permission(self, request, view):
         return bool(
             request.user
@@ -16,8 +14,6 @@ class EstGestionnaire(BasePermission):
 
 
 class EstGestionnaireOuLectureSeule(BasePermission):
-    """Lecture (GET, HEAD, OPTIONS) pour tout utilisateur authentifié, écriture réservée à ADMIN / AGENT."""
-
     def has_permission(self, request, view):
         if not (request.user and request.user.is_authenticated):
             return False
