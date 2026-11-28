@@ -172,8 +172,8 @@ jobs:
       instance_id: "i-06299e2b1578249f2"
       tag_name: "gestion-immobilier-devops"
     secrets:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID || secrets.AWS_ACCESS_KEY }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY || secrets.AWS_SECRET_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_EC2_SSH_KEY: ${{ secrets.AWS_EC2_SSH_KEY }}
       AWS_TF_STATE_BUCKET: ${{ secrets.AWS_TF_STATE_BUCKET }}
       STATIC_IP: ${{ secrets.AWS_EC2_IP }}
@@ -211,12 +211,6 @@ jobs:
       DB_PASSWORD: ""
       DB_HOST: localhost
       DB_PORT: "5432"
-      ALLOWED_HOSTS: localhost,127.0.0.1
-      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
-      CSRF_TRUSTED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
-      TIME_ZONE: UTC
-      ACCESS_TOKEN_LIFETIME_MIN: "30"
-      REFRESH_TOKEN_LIFETIME_DAYS: "7"
       FRONTEND_URL: http://localhost:3000
       EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
       DEFAULT_FROM_EMAIL: noreply@local.test
@@ -259,7 +253,6 @@ jobs:
           test -f coverage.xml || (echo "ERREUR: coverage.xml non genere" && exit 1)
 
       - name: Upload coverage report
-        if: hashFiles('Back-end/configuration/coverage.xml') != ''
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
@@ -304,15 +297,10 @@ jobs:
             -Dsonar.host.url=${{ secrets.SONAR_HOST_URL }}
             -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION }}
             -Dsonar.scm.revision=${{ github.sha }}
-            -Dsonar.sources=.
-            -Dsonar.tests=.
-            -Dsonar.test.inclusions=**/test_*.py,**/tests.py,**/test.py,**/tests_*.py,test_reporting.py
             -Dsonar.python.version=3.11
-            -Dsonar.python.coverage.reportPaths=coverage.xml
-            -Dsonar.exclusions=**/migrations/**,**/__pycache__/**,**/.pytest_cache/**,manage.py,**/settings.py,settings.py,wsgi.py,asgi.py,wait_for_db.py,**/test_*.py,**/tests.py,**/test.py,**/tests_*.py,test_reporting.py,test_runner.py,performance_test.py,check_user.py,profile_biens.py,scratch/**,**/media/**,coverage.xml,.coverage,**/*.log,**/*.txt,**/.venv/**,**/venv/**
+            -Dsonar.exclusions=**/migrations/**,**/__pycache__/**,**/.pytest_cache/**,manage.py,**/settings.py,wsgi.py,asgi.py,wait_for_db.py,**/test_*.py,**/tests.py,**/test.py,**/tests_*.py,test_reporting.py,test_runner.py,performance_test.py,check_user.py,profile_biens.py,scratch/**,**/media/**,coverage.xml,.coverage,**/*.log,**/*.txt,**/.venv/**,**/venv/**
             -Dsonar.cpd.exclusions=**/migrations/**,**/test_*.py,**/tests.py,**/test.py,**/tests_*.py,test_reporting.py,**/admin.py,**/apps.py,**/urls.py
-            -Dsonar.coverage.exclusions=**/migrations/**,**/test_*.py,**/tests.py,**/test.py,**/tests_*.py,test_reporting.py,test_runner.py,performance_test.py,check_user.py,profile_biens.py,wait_for_db.py,scratch/**,manage.py,**/settings.py,settings.py,wsgi.py,asgi.py,**/admin.py,**/apps.py,**/urls.py,**/__init__.py,**/signals.py,**/models.py,**/validators.py,**/permissions.py
-            -Dsonar.sourceEncoding=UTF-8
+            -Dsonar.coverage.exclusions=**/migrations/**,**/test_*.py,**/tests.py,**/test.py,**/tests_*.py,test_reporting.py,test_runner.py,performance_test.py,check_user.py,profile_biens.py,wait_for_db.py,scratch/**,manage.py,**/settings.py,wsgi.py,asgi.py,**/admin.py,**/apps.py,**/urls.py,**/__init__.py,**/signals.py,**/models.py,**/validators.py,**/permissions.py
 
   backend-docker:
     name: Backend Docker Build
@@ -393,7 +381,6 @@ jobs:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           AWS_EC2_IP: ${{ steps.resolve_ip.outputs.ec2_ip }}
           ENABLE_HPA: ${{ secrets.ENABLE_HPA }}
-          GIT_SHA: ${{ github.sha }}
           DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:${{ needs.backend-docker.result == 'success' && github.sha || 'latest' }}
           EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
           EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
@@ -402,7 +389,7 @@ jobs:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
           username: ubuntu
           key: ${{ secrets.AWS_EC2_SSH_KEY }}
-          envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, DOCKERHUB_USERNAME, AWS_EC2_IP, ENABLE_HPA, GIT_SHA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL
+          envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, DOCKERHUB_USERNAME, AWS_EC2_IP, ENABLE_HPA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL
           script: bash /home/ubuntu/k8s/deploy-backend.sh
 
   # ═══════════════════════════════════════════════════════════════════════════
@@ -514,7 +501,7 @@ jobs:
           AWS_REGION: ${{ secrets.AWS_REGION || 'eu-north-1' }}
           AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
           STATIC_IP: ${{ secrets.AWS_EC2_IP }}
-          PREV_IP: ${{ needs.iac.outputs.ec2_ip || needs.frontend-docker.outputs.ec2_ip }}
+          PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
         run: bash .github/scripts/resolve_ip.sh
 
       - name: Copy Kubernetes manifests to EC2
