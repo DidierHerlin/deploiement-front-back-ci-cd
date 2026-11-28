@@ -161,26 +161,7 @@ jobs:
           fi
 
   # ═══════════════════════════════════════════════════════════════════════════
-  # 1. GESTION DE L'INFRASTRUCTURE TERRAFORM (IaC - Infrastructure as Code)
-  # ═══════════════════════════════════════════════════════════════════════════
-  iac:
-    name: "Infrastructure as Code"
-    uses: ./.github/workflows/terraform-infra.yml
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && (needs.detect-changes.outputs.backend_deploy == 'true' || needs.detect-changes.outputs.frontend_deploy == 'true' || needs.detect-changes.outputs.infra == 'true')
-    needs: detect-changes
-    with:
-      aws_region: "eu-north-1"
-      instance_id: "i-06299e2b1578249f2"
-      tag_name: "gestion-immobilier-devops"
-    secrets:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_EC2_SSH_KEY: ${{ secrets.AWS_EC2_SSH_KEY }}
-      AWS_TF_STATE_BUCKET: ${{ secrets.AWS_TF_STATE_BUCKET }}
-      STATIC_IP: ${{ secrets.AWS_EC2_IP }}
-
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 1b. ANALYSE DE SÉCURITÉ TRIVY (Code Source & Dépendances)
+  # 1. ANALYSE DE SÉCURITÉ TRIVY (Code Source & Dépendances)
   # ═══════════════════════════════════════════════════════════════════════════
   security-trivy:
     name: Security Scan (Trivy)
@@ -251,7 +232,26 @@ jobs:
           retention-days: 7
 
   # ═══════════════════════════════════════════════════════════════════════════
-  # 2. BRANCHE BACKEND (Tests, Qualité, Conteneurisation & Déploiement)
+  # 2. GESTION DE L'INFRASTRUCTURE TERRAFORM (IaC - Infrastructure as Code)
+  # ═══════════════════════════════════════════════════════════════════════════
+  iac:
+    name: "Infrastructure as Code"
+    uses: ./.github/workflows/terraform-infra.yml
+    needs: [detect-changes, security-trivy]
+    if: always() && !cancelled() && (needs.security-trivy.result == 'success' || needs.security-trivy.result == 'skipped') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && (needs.detect-changes.outputs.backend_deploy == 'true' || needs.detect-changes.outputs.frontend_deploy == 'true' || needs.detect-changes.outputs.infra == 'true')
+    with:
+      aws_region: "eu-north-1"
+      instance_id: "i-06299e2b1578249f2"
+      tag_name: "gestion-immobilier-devops"
+    secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_EC2_SSH_KEY: ${{ secrets.AWS_EC2_SSH_KEY }}
+      AWS_TF_STATE_BUCKET: ${{ secrets.AWS_TF_STATE_BUCKET }}
+      STATIC_IP: ${{ secrets.AWS_EC2_IP }}
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 3. BRANCHE BACKEND (Tests, Qualité, Conteneurisation & Déploiement)
   # ═══════════════════════════════════════════════════════════════════════════
   backend-tests:
     name: Backend Tests
@@ -332,7 +332,7 @@ jobs:
           retention-days: 1
 
   # ═══════════════════════════════════════════════════════════════════════════
-  # 2b. TESTS D'API AUTOMATISÉS (Newman / Postman) - Exécutés après Backend Tests
+  # 3b. TESTS D'API AUTOMATISÉS (Newman / Postman) - Exécutés après Backend Tests
   # ═══════════════════════════════════════════════════════════════════════════
   backend-api-tests:
     name: Backend API Tests
@@ -470,7 +470,7 @@ jobs:
             -Dsonar.python.version=3.11
 
   # ═══════════════════════════════════════════════════════════════════════════
-  # 2d. ANALYSE DE SÉCURITÉ DE L'IMAGE DOCKER (Trivy Image Scan)
+  # 3d. ANALYSE DE SÉCURITÉ DE L'IMAGE DOCKER (Trivy Image Scan)
   # ═══════════════════════════════════════════════════════════════════════════
   docker-image-scan:
     name: Docker Image Security Scan (Trivy)
@@ -642,7 +642,7 @@ jobs:
           script: bash /home/ubuntu/k8s/deploy-backend.sh
 
   # ═══════════════════════════════════════════════════════════════════════════
-  # 3. BRANCHE FRONTEND (100% Indépendante, après initialisation de l'IaC)
+  # 4. BRANCHE FRONTEND (100% Indépendante, après initialisation de l'IaC)
   # ═══════════════════════════════════════════════════════════════════════════
   frontend-build:
     name: Frontend Build
@@ -683,7 +683,7 @@ jobs:
         run: pnpm run build
 
   # ═══════════════════════════════════════════════════════════════════════════
-  # 3b. ANALYSE DE SÉCURITÉ DE L'IMAGE DOCKER FRONTEND (Trivy Image Scan)
+  # 4b. ANALYSE DE SÉCURITÉ DE L'IMAGE DOCKER FRONTEND (Trivy Image Scan)
   # ═══════════════════════════════════════════════════════════════════════════
   frontend-docker-scan:
     name: Frontend Docker Image Security Scan (Trivy)
