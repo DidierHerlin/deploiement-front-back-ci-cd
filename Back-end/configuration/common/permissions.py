@@ -5,7 +5,6 @@ ROLES_GESTION = {Utilisateur.Role.ADMIN, Utilisateur.Role.AGENT}
 
 
 class EstGestionnaire(BasePermission):
-
     def has_permission(self, request, view):
         return bool(
             request.user

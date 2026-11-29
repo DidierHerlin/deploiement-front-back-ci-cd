@@ -474,83 +474,20 @@ jobs:
   # ═══════════════════════════════════════════════════════════════════════════
   docker-image-scan:
     name: Docker Image Security Scan (Trivy)
+    uses: ./.github/workflows/docker-image-scan.yml
     needs: [detect-changes, backend-tests, backend-api-tests, backend-quality]
     if: needs.detect-changes.outputs.backend_docker == 'true'
-    runs-on: ubuntu-latest
     permissions:
       contents: read
       security-events: write
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Docker image locally (no push)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./Back-end/configuration
-          file: ./Back-end/configuration/Dockerfile
-          load: true
-          tags: immobilier-drf:${{ github.sha }}
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
-
-      - name: Run Trivy vulnerability scanner on Docker image
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
-        with:
-          image-ref: 'immobilier-drf:${{ github.sha }}'
-          scan-type: 'image'
-          format: 'table'
-          output: 'trivy-docker-report.txt'
-          severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0'
-
-      - name: Run Trivy scanner (SARIF output for GitHub Security tab)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
-        if: always()
-        with:
-          image-ref: 'immobilier-drf:${{ github.sha }}'
-          scan-type: 'image'
-          format: 'sarif'
-          output: 'trivy-docker-results.sarif'
-          severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0'
-
-      - name: Upload SARIF report to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        continue-on-error: true
-        with:
-          sarif_file: 'trivy-docker-results.sarif'
-          category: 'docker-image-backend'
-
-      - name: Publish Docker Scan Summary to GitHub Actions
-        if: always()
-        run: |
-          echo "##  Rapport de Sécurité Trivy (Image Docker)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          if [ -s trivy-docker-report.txt ]; then
-            echo '```' >> $GITHUB_STEP_SUMMARY
-            cat trivy-docker-report.txt >> $GITHUB_STEP_SUMMARY
-            echo '```' >> $GITHUB_STEP_SUMMARY
-          else
-            echo " **Aucune vulnérabilité critique ou élevée détectée dans l'image Docker.**" >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: Upload Trivy Docker Report Artifact
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: trivy-docker-image-report
-          path: |
-            trivy-docker-report.txt
-            trivy-docker-results.sarif
-          retention-days: 7
+    with:
+      context: ./Back-end/configuration
+      dockerfile: ./Back-end/configuration/Dockerfile
+      image_name: immobilier-drf
+      cache_scope: backend
+      sarif_category: docker-image-backend
+      artifact_name: trivy-docker-image-report
+      summary_title: "Rapport de Sécurité Trivy (Image Docker Backend)"
 
   backend-docker:
     name: Backend Docker Publish
@@ -687,96 +624,22 @@ jobs:
   # ═══════════════════════════════════════════════════════════════════════════
   frontend-docker-scan:
     name: Frontend Docker Image Security Scan (Trivy)
+    uses: ./.github/workflows/docker-image-scan.yml
     needs: [detect-changes, frontend-build, iac]
     if: always() && needs.detect-changes.outputs.frontend_code == 'true' && (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') && (needs.iac.result == 'success' || needs.iac.result == 'skipped')
-    runs-on: ubuntu-latest
     permissions:
       contents: read
       security-events: write
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Resolve EC2 IP address
-        id: resolve_ip
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ secrets.AWS_REGION || 'eu-north-1' }}
-          AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
-          STATIC_IP: ${{ secrets.AWS_EC2_IP }}
-          PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
-        run: bash .github/scripts/resolve_ip.sh
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Frontend Docker image locally (no push)
-        uses: docker/build-push-action@v6
-        with:
-          context: ./Front
-          file: ./Front/Dockerfile
-          load: true
-          tags: login-page-immobilier:${{ github.sha }}
-          build-args: |
-            NEXT_PUBLIC_API_URL=http://${{ steps.resolve_ip.outputs.ec2_ip }}:8000/api
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
-
-      - name: Run Trivy vulnerability scanner on Frontend Docker image
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
-        with:
-          image-ref: 'login-page-immobilier:${{ github.sha }}'
-          scan-type: 'image'
-          format: 'table'
-          output: 'trivy-frontend-report.txt'
-          severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0'
-
-      - name: Run Trivy scanner (SARIF output for GitHub Security tab)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
-        if: always()
-        with:
-          image-ref: 'login-page-immobilier:${{ github.sha }}'
-          scan-type: 'image'
-          format: 'sarif'
-          output: 'trivy-frontend-results.sarif'
-          severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0'
-
-      - name: Upload SARIF report to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        continue-on-error: true
-        with:
-          sarif_file: 'trivy-frontend-results.sarif'
-          category: 'docker-image-frontend'
-
-      - name: Publish Frontend Docker Scan Summary to GitHub Actions
-        if: always()
-        run: |
-          echo "## 🛡️ Rapport de Sécurité Trivy (Image Docker Frontend)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          if [ -s trivy-frontend-report.txt ]; then
-            echo '```' >> $GITHUB_STEP_SUMMARY
-            cat trivy-frontend-report.txt >> $GITHUB_STEP_SUMMARY
-            echo '```' >> $GITHUB_STEP_SUMMARY
-          else
-            echo "✅ **Aucune vulnérabilité critique ou élevée détectée dans l'image Docker Frontend.**" >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: Upload Trivy Frontend Docker Report Artifact
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: trivy-docker-frontend-report
-          path: |
-            trivy-frontend-report.txt
-            trivy-frontend-results.sarif
-          retention-days: 7
+    with:
+      context: ./Front
+      dockerfile: ./Front/Dockerfile
+      image_name: login-page-immobilier
+      cache_scope: frontend
+      sarif_category: docker-image-frontend
+      artifact_name: trivy-docker-frontend-report
+      summary_title: "Rapport de Sécurité Trivy (Image Docker Frontend)"
+      build_args: |
+        NEXT_PUBLIC_API_URL=http://${{ needs.iac.outputs.ec2_ip || 'localhost' }}:8000/api
 
   frontend-docker:
     name: Frontend Docker Publish

@@ -1,0 +1,122 @@
+name: "Docker Image Security Scan"
+
+on:
+  workflow_call:
+    inputs:
+      context:
+        description: "Chemin du contexte Docker (ex: ./Back-end/configuration)"
+        required: true
+        type: string
+      dockerfile:
+        description: "Chemin vers le Dockerfile (ex: ./Back-end/configuration/Dockerfile)"
+        required: true
+        type: string
+      image_name:
+        description: "Nom de l'image Docker locale (sans tag)"
+        required: true
+        type: string
+      cache_scope:
+        description: "Scope de cache Buildx / GHA (ex: backend ou frontend)"
+        required: true
+        type: string
+      sarif_category:
+        description: "Catégorie SARIF pour l'onglet GitHub Security"
+        required: true
+        type: string
+      artifact_name:
+        description: "Nom de l'artifact contenant les rapports Trivy"
+        required: true
+        type: string
+      summary_title:
+        description: "Titre affiché dans le résumé d'étape GitHub Actions"
+        required: true
+        type: string
+      build_args:
+        description: "Arguments de build Docker optionnels (format multiline KEY=VALUE)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan:
+    name: "Trivy Scan"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image locally (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          load: true
+          tags: ${{ inputs.image_name }}:${{ github.sha }}
+          build-args: ${{ inputs.build_args }}
+          cache-from: type=gha,scope=${{ inputs.cache_scope }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.cache_scope }}
+
+      - name: Run Trivy vulnerability scanner on Docker image
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
+        with:
+          image-ref: '${{ inputs.image_name }}:${{ github.sha }}'
+          scan-type: 'image'
+          format: 'table'
+          output: 'trivy-docker-report.txt'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Run Trivy scanner (SARIF output for GitHub Security tab)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
+        if: always()
+        with:
+          image-ref: '${{ inputs.image_name }}:${{ github.sha }}'
+          scan-type: 'image'
+          format: 'sarif'
+          output: 'trivy-docker-results.sarif'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Upload SARIF report to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        continue-on-error: true
+        with:
+          sarif_file: 'trivy-docker-results.sarif'
+          category: ${{ inputs.sarif_category }}
+
+      - name: Publish Docker Scan Summary to GitHub Actions
+        if: always()
+        run: |
+          echo "## 🛡️ ${{ inputs.summary_title }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          if [ -s trivy-docker-report.txt ]; then
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            cat trivy-docker-report.txt >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+          else
+            echo "✅ **Aucune vulnérabilité critique ou élevée détectée dans l'image Docker.**" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Upload Trivy Docker Report Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: |
+            trivy-docker-report.txt
+            trivy-docker-results.sarif
+          retention-days: 7
