@@ -28,6 +28,9 @@ export function getApiUrl(): string {
     url = `${url}/api`
   }
 
+  // Élimine tout double slash accidentel dans le chemin (ex: :8000//api -> :8000/api)
+  url = url.replace(/([^:/]\/)\/+/g, "$1")
+
   return url
 }
 

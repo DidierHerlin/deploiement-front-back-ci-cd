@@ -90,7 +90,8 @@ jobs:
         run: |
           ARGS="$INPUT_BUILD_ARGS"
           if [ -n "$SECRET_PUBLIC_URL" ] && echo "$ARGS" | grep -q "NEXT_PUBLIC_API_URL="; then
-            PUBLIC_API_URL="${SECRET_PUBLIC_URL}/api"
+            CLEAN_URL=$(echo "$SECRET_PUBLIC_URL" | sed -E 's|/+$||; s|/api$||')
+            PUBLIC_API_URL="${CLEAN_URL}/api"
             echo "[INFO] BACKEND_PUBLIC_URL secret détecté. Utilisation de: $PUBLIC_API_URL"
             ARGS=$(echo "$ARGS" | sed "s|NEXT_PUBLIC_API_URL=.*|NEXT_PUBLIC_API_URL=${PUBLIC_API_URL}|")
           fi
