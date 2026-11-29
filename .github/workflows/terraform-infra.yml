@@ -12,7 +12,7 @@ on:
         description: "ID de l'instance prioritaire"
         required: false
         type: string
-        default: "i-06299e2b1578249f2"
+        default: ""
       tag_name:
         description: "Tag Name de l'instance"
         required: false
@@ -28,6 +28,8 @@ on:
       AWS_TF_STATE_BUCKET:
         required: false
       STATIC_IP:
+        required: false
+      AWS_INSTANCE_ID:
         required: false
     outputs:
       ec2_ip:
@@ -74,6 +76,7 @@ jobs:
         env:
           INPUT_AWS_REGION: ${{ inputs.aws_region }}
           INPUT_INSTANCE_ID: ${{ inputs.instance_id }}
+          AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
           INPUT_TAG_NAME: ${{ inputs.tag_name }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}

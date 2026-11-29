@@ -247,7 +247,6 @@ jobs:
     if: always() && !cancelled() && (needs.security-trivy.result == 'success' || needs.security-trivy.result == 'skipped') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && (needs.detect-changes.outputs.backend_deploy == 'true' || needs.detect-changes.outputs.frontend_deploy == 'true' || needs.detect-changes.outputs.infra == 'true')
     with:
       aws_region: "eu-north-1"
-      instance_id: ${{ secrets.AWS_INSTANCE_ID }}
       tag_name: "gestion-immobilier-devops"
     secrets:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -255,6 +254,7 @@ jobs:
       AWS_EC2_SSH_KEY: ${{ secrets.AWS_EC2_SSH_KEY }}
       AWS_TF_STATE_BUCKET: ${{ secrets.AWS_TF_STATE_BUCKET }}
       STATIC_IP: ${{ secrets.AWS_EC2_IP }}
+      AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
 
   # ═══════════════════════════════════════════════════════════════════════════
   # 3. BRANCHE BACKEND (Tests, Qualité, Conteneurisation & Déploiement)
@@ -662,7 +662,7 @@ jobs:
       artifact_name: trivy-docker-frontend-report
       summary_title: "Rapport de Sécurité Trivy (Image Docker Frontend)"
       build_args: |
-        NEXT_PUBLIC_API_URL=${{ secrets.BACKEND_PUBLIC_URL != '' && format('{0}/api', secrets.BACKEND_PUBLIC_URL) || format('http://{0}:8000/api', needs.iac.outputs.ec2_ip || 'localhost') }}
+        NEXT_PUBLIC_API_URL=http://${{ needs.iac.outputs.ec2_ip || 'localhost' }}:8000/api
       push: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     secrets: inherit
 

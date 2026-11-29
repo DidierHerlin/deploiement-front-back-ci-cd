@@ -58,6 +58,9 @@ on:
       DOCKERHUB_TOKEN:
         description: "Token d'accès Docker Hub"
         required: false
+      BACKEND_PUBLIC_URL:
+        description: "URL publique HTTPS du Backend (optionnel)"
+        required: false
 
 permissions:
   contents: read
@@ -78,6 +81,25 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # Résolution dynamique des build-args (priorité à BACKEND_PUBLIC_URL si présent)
+      - name: Resolve build arguments
+        id: resolve_args
+        env:
+          INPUT_BUILD_ARGS: ${{ inputs.build_args }}
+          SECRET_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL }}
+        run: |
+          ARGS="$INPUT_BUILD_ARGS"
+          if [ -n "$SECRET_PUBLIC_URL" ] && echo "$ARGS" | grep -q "NEXT_PUBLIC_API_URL="; then
+            PUBLIC_API_URL="${SECRET_PUBLIC_URL}/api"
+            echo "[INFO] BACKEND_PUBLIC_URL secret détecté. Utilisation de: $PUBLIC_API_URL"
+            ARGS=$(echo "$ARGS" | sed "s|NEXT_PUBLIC_API_URL=.*|NEXT_PUBLIC_API_URL=${PUBLIC_API_URL}|")
+          fi
+          {
+            echo "build_args<<EOF"
+            echo "$ARGS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       # 1. Build local unique avec Buildx + cache GHA (chargé dans le démon Docker pour le scan)
       - name: Build Docker image locally (no push)
         uses: docker/build-push-action@v6
@@ -86,7 +108,7 @@ jobs:
           file: ${{ inputs.dockerfile }}
           load: true
           tags: ${{ inputs.image_name }}:${{ github.sha }}
-          build-args: ${{ inputs.build_args }}
+          build-args: ${{ steps.resolve_args.outputs.build_args }}
           cache-from: type=gha,scope=${{ inputs.cache_scope }}
           cache-to: type=gha,mode=max,scope=${{ inputs.cache_scope }}
 
