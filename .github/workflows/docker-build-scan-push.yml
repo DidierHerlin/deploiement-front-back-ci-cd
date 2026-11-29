@@ -1,4 +1,4 @@
-name: "Docker Image Security Scan"
+name: "Docker Build, Scan and Push"
 
 on:
   workflow_call:
@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       image_name:
-        description: "Nom de l'image Docker locale (sans tag)"
+        description: "Nom de l'image Docker (sans registre ni tag)"
         required: true
         type: string
       cache_scope:
@@ -36,14 +36,36 @@ on:
         required: false
         type: string
         default: ""
+      push:
+        description: "Publier l'image sur Docker Hub après le scan"
+        required: false
+        type: boolean
+        default: false
+      trivy_exit_code:
+        description: "Code de sortie Trivy en cas de vulnérabilités (ex: '0' non-bloquant, '1' bloquant)"
+        required: false
+        type: string
+        default: "0"  # Maintenu à '0' par défaut pour non-bloquant, passer à '1' pour bloquer sur vulnérabilités CRITICAL
+      trivy_severity:
+        description: "Niveaux de sévérité analysés par Trivy"
+        required: false
+        type: string
+        default: "CRITICAL,HIGH"
+    secrets:
+      DOCKERHUB_USERNAME:
+        description: "Nom d'utilisateur Docker Hub"
+        required: false
+      DOCKERHUB_TOKEN:
+        description: "Token d'accès Docker Hub"
+        required: false
 
 permissions:
   contents: read
   security-events: write
 
 jobs:
-  scan:
-    name: "Trivy Scan"
+  build-scan-push:
+    name: "Build, Scan & Push"
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -56,6 +78,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # 1. Build local unique avec Buildx + cache GHA (chargé dans le démon Docker pour le scan)
       - name: Build Docker image locally (no push)
         uses: docker/build-push-action@v6
         with:
@@ -67,6 +90,7 @@ jobs:
           cache-from: type=gha,scope=${{ inputs.cache_scope }}
           cache-to: type=gha,mode=max,scope=${{ inputs.cache_scope }}
 
+      # 2. Scan Trivy (format table + SARIF pour GitHub Security)
       - name: Run Trivy vulnerability scanner on Docker image
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
         with:
@@ -74,9 +98,9 @@ jobs:
           scan-type: 'image'
           format: 'table'
           output: 'trivy-docker-report.txt'
-          severity: 'CRITICAL,HIGH'
+          severity: ${{ inputs.trivy_severity }}
           ignore-unfixed: true
-          exit-code: '0'
+          exit-code: ${{ inputs.trivy_exit_code }}
 
       - name: Run Trivy scanner (SARIF output for GitHub Security tab)
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
@@ -86,7 +110,7 @@ jobs:
           scan-type: 'image'
           format: 'sarif'
           output: 'trivy-docker-results.sarif'
-          severity: 'CRITICAL,HIGH'
+          severity: ${{ inputs.trivy_severity }}
           ignore-unfixed: true
           exit-code: '0'
 
@@ -101,14 +125,14 @@ jobs:
       - name: Publish Docker Scan Summary to GitHub Actions
         if: always()
         run: |
-          echo "## 🛡️ ${{ inputs.summary_title }}" >> $GITHUB_STEP_SUMMARY
+          echo "##  ${{ inputs.summary_title }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           if [ -s trivy-docker-report.txt ]; then
             echo '```' >> $GITHUB_STEP_SUMMARY
             cat trivy-docker-report.txt >> $GITHUB_STEP_SUMMARY
             echo '```' >> $GITHUB_STEP_SUMMARY
           else
-            echo "✅ **Aucune vulnérabilité critique ou élevée détectée dans l'image Docker.**" >> $GITHUB_STEP_SUMMARY
+            echo " **Aucune vulnérabilité critique ou élevée détectée dans l'image Docker.**" >> $GITHUB_STEP_SUMMARY
           fi
 
       - name: Upload Trivy Docker Report Artifact
@@ -120,3 +144,21 @@ jobs:
             trivy-docker-report.txt
             trivy-docker-results.sarif
           retention-days: 7
+
+      # 3. Authentification et Push sur Docker Hub si push == true
+      - name: Log in to Docker Hub
+        if: inputs.push
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push Docker image to Docker Hub
+        if: inputs.push
+        run: |
+          TAG_SHA="${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}:${{ github.sha }}"
+          TAG_LATEST="${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}:latest"
+          docker tag "${{ inputs.image_name }}:${{ github.sha }}" "$TAG_SHA"
+          docker tag "${{ inputs.image_name }}:${{ github.sha }}" "$TAG_LATEST"
+          docker push "$TAG_SHA"
+          docker push "$TAG_LATEST"

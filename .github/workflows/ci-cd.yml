@@ -45,7 +45,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Filter changed paths
         uses: dorny/paths-filter@v3
@@ -62,6 +62,7 @@ jobs:
               - 'tests/postman/**'
             backend_docker:
               - 'Back-end/**'
+              - '.github/workflows/docker-build-scan-push.yml'
             backend_k8s:
               - 'k8s/backend.yaml'
               - 'k8s/deploy-backend.sh'
@@ -70,6 +71,7 @@ jobs:
               - 'k8s/hpa.yaml'
             frontend_code:
               - 'Front/**'
+              - '.github/workflows/docker-build-scan-push.yml'
             frontend_k8s:
               - 'k8s/frontend.yaml'
               - 'k8s/deploy-frontend.sh'
@@ -135,7 +137,11 @@ jobs:
             if [ "${{ github.ref }}" = "refs/heads/main" ]; then
               echo "django_test_targets=" >> "$GITHUB_OUTPUT"
             else
-              CHANGED_FILES=$(git diff --name-only HEAD~1 HEAD -- Back-end/ 2>/dev/null || true)
+              if [ "${{ github.event_name }}" = "pull_request" ]; then
+                CHANGED_FILES=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- Back-end/ 2>/dev/null || true)
+              else
+                CHANGED_FILES=$(git diff --name-only HEAD~1 HEAD -- Back-end/ 2>/dev/null || true)
+              fi
               CRITICAL_TOUCHED=false
               if echo "$CHANGED_FILES" | grep -qE "requirements\.txt|requirements\.in|requirements-test\.txt|pytest\.ini|\.coveragerc|settings\.py|manage\.py|test_runner\.py|utilisateur/|contrats/|paiement/|bien/"; then
                 CRITICAL_TOUCHED=true
@@ -186,7 +192,7 @@ jobs:
           output: 'trivy-report.txt'
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
-          exit-code: '0'
+          exit-code: '0'  # Non-bloquant par défaut (audit continu). Passer à '1' pour bloquer sur vulnérabilités/secrets critiques.
 
       - name: Run Trivy scanner (SARIF output for GitHub Security tab)
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
@@ -241,7 +247,7 @@ jobs:
     if: always() && !cancelled() && (needs.security-trivy.result == 'success' || needs.security-trivy.result == 'skipped') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && (needs.detect-changes.outputs.backend_deploy == 'true' || needs.detect-changes.outputs.frontend_deploy == 'true' || needs.detect-changes.outputs.infra == 'true')
     with:
       aws_region: "eu-north-1"
-      instance_id: "i-06299e2b1578249f2"
+      instance_id: ${{ secrets.AWS_INSTANCE_ID }}
       tag_name: "gestion-immobilier-devops"
     secrets:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -405,13 +411,19 @@ jobs:
           python manage.py seed_api_test_data
           python manage.py runserver 127.0.0.1:8000 &
           echo "Attente de la disponibilite de l'API..."
+          API_READY=false
           for i in {1..20}; do
             if curl -sf "http://127.0.0.1:8000/api/health/" | grep -q "ok"; then
-              echo "[OK] API locale operationnelle !"
+              echo "[OK] API locale operationnelle (tentative $i/20) !"
+              API_READY=true
               break
             fi
             sleep 1
           done
+          if [ "$API_READY" != "true" ]; then
+            echo "[ERREUR] L'API locale n'a pas répondu après 20 tentatives sur /api/health/."
+            exit 1
+          fi
           newman run ../../tests/postman/api_smoke_tests.json \
             --env-var "base_url=http://127.0.0.1:8000" \
             --reporters cli,htmlextra,json \
@@ -470,13 +482,13 @@ jobs:
             -Dsonar.python.version=3.11
 
   # ═══════════════════════════════════════════════════════════════════════════
-  # 3d. ANALYSE DE SÉCURITÉ DE L'IMAGE DOCKER (Trivy Image Scan)
+  # 3c. BUILD, SCAN & PUBLISH IMAGE DOCKER BACKEND
   # ═══════════════════════════════════════════════════════════════════════════
-  docker-image-scan:
-    name: Docker Image Security Scan (Trivy)
-    uses: ./.github/workflows/docker-image-scan.yml
+  backend-docker:
+    name: Backend Build, Scan & Publish
+    uses: ./.github/workflows/docker-build-scan-push.yml
     needs: [detect-changes, backend-tests, backend-api-tests, backend-quality]
-    if: needs.detect-changes.outputs.backend_docker == 'true'
+    if: always() && !cancelled() && needs.detect-changes.outputs.backend_docker == 'true' && (needs.backend-tests.result == 'success' || needs.backend-tests.result == 'skipped') && (needs.backend-api-tests.result == 'success' || needs.backend-api-tests.result == 'skipped') && (needs.backend-quality.result == 'success' || needs.backend-quality.result == 'skipped')
     permissions:
       contents: read
       security-events: write
@@ -488,45 +500,15 @@ jobs:
       sarif_category: docker-image-backend
       artifact_name: trivy-docker-image-report
       summary_title: "Rapport de Sécurité Trivy (Image Docker Backend)"
-
-  backend-docker:
-    name: Backend Docker Publish
-    needs: [detect-changes, backend-tests, backend-api-tests, backend-quality, docker-image-scan]
-    if: needs.detect-changes.outputs.backend_docker == 'true'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Docker Hub
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./Back-end/configuration
-          file: ./Back-end/configuration/Dockerfile
-          push: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:${{ github.sha }}
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
+      push: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    secrets: inherit
 
   deploy-backend:
     name: Deploy Backend
-    needs: [detect-changes, backend-quality, backend-docker, iac]
-    if: always() && needs.detect-changes.outputs.backend_deploy == 'true' && (needs.backend-docker.result == 'success' || needs.backend-docker.result == 'skipped') && (needs.backend-quality.result == 'success' || needs.backend-quality.result == 'skipped') && needs.iac.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    needs: [detect-changes, backend-tests, backend-api-tests, backend-quality, backend-docker, iac]
+    if: always() && !cancelled() && needs.detect-changes.outputs.backend_deploy == 'true' && (needs.backend-tests.result == 'success' || needs.backend-tests.result == 'skipped') && (needs.backend-api-tests.result == 'success' || needs.backend-api-tests.result == 'skipped') && (needs.backend-quality.result == 'success' || needs.backend-quality.result == 'skipped') && (needs.backend-docker.result == 'success' || needs.backend-docker.result == 'skipped') && needs.iac.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     concurrency:
-      group: aws-ec2-deployment
+      group: aws-ec2-backend-deploy
       cancel-in-progress: false
     runs-on: ubuntu-latest
 
@@ -537,13 +519,54 @@ jobs:
       - name: Resolve EC2 IP address
         id: resolve_ip
         env:
+          IAC_IP: ${{ needs.iac.outputs.ec2_ip }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_REGION: ${{ secrets.AWS_REGION || 'eu-north-1' }}
           AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
           STATIC_IP: ${{ secrets.AWS_EC2_IP }}
           PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
-        run: bash .github/scripts/resolve_ip.sh
+        run: |
+          if [ -n "$IAC_IP" ]; then
+            echo "Utilisation de l'IP fournie par le job IaC : $IAC_IP"
+            echo "ec2_ip=$IAC_IP" >> "$GITHUB_OUTPUT"
+          else
+            echo "IP non fournie par l'IaC, exécution du script de résolution..."
+            bash .github/scripts/resolve_ip.sh
+          fi
+
+      - name: Copy Kubernetes manifests to EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ steps.resolve_ip.outputs.ec2_ip }}
+          username: ubuntu
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          source: "k8s/*"
+          target: "/home/ubuntu/k8s"
+          strip_components: 1
+          overwrite: true
+
+      - name: Deploy backend to AWS
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          DB_HOST: ${{ secrets.AWS_RDS_ENDPOINT }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          DB_NAME: "postgres"
+          DB_USER: "postgres"
+          DB_PORT: "5432"
+          AWS_EC2_IP: ${{ steps.resolve_ip.outputs.ec2_ip }}
+          ENABLE_HPA: ${{ secrets.ENABLE_HPA }}
+          DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:${{ needs.backend-docker.result == 'success' && github.sha || 'latest' }}
+          EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
+          EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
+          BACKEND_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL }}
+        with:
+          host: ${{ steps.resolve_ip.outputs.ec2_ip }}
+          username: ubuntu
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, AWS_EC2_IP, ENABLE_HPA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL
+          script: bash /home/ubuntu/k8s/deploy-backend.sh
 
       - name: Copy Kubernetes manifests to EC2
         uses: appleboy/scp-action@v0.1.7
@@ -620,13 +643,13 @@ jobs:
         run: pnpm run build
 
   # ═══════════════════════════════════════════════════════════════════════════
-  # 4b. ANALYSE DE SÉCURITÉ DE L'IMAGE DOCKER FRONTEND (Trivy Image Scan)
+  # 4b. BUILD, SCAN & PUBLISH IMAGE DOCKER FRONTEND
   # ═══════════════════════════════════════════════════════════════════════════
-  frontend-docker-scan:
-    name: Frontend Docker Image Security Scan (Trivy)
-    uses: ./.github/workflows/docker-image-scan.yml
+  frontend-docker:
+    name: Frontend Build, Scan & Publish
+    uses: ./.github/workflows/docker-build-scan-push.yml
     needs: [detect-changes, frontend-build, iac]
-    if: always() && needs.detect-changes.outputs.frontend_code == 'true' && (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') && (needs.iac.result == 'success' || needs.iac.result == 'skipped')
+    if: always() && !cancelled() && needs.detect-changes.outputs.frontend_code == 'true' && (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') && (needs.iac.result == 'success' || needs.iac.result == 'skipped')
     permissions:
       contents: read
       security-events: write
@@ -639,59 +662,19 @@ jobs:
       artifact_name: trivy-docker-frontend-report
       summary_title: "Rapport de Sécurité Trivy (Image Docker Frontend)"
       build_args: |
-        NEXT_PUBLIC_API_URL=http://${{ needs.iac.outputs.ec2_ip || 'localhost' }}:8000/api
+        NEXT_PUBLIC_API_URL=${{ secrets.BACKEND_PUBLIC_URL != '' && format('{0}/api', secrets.BACKEND_PUBLIC_URL) || format('http://{0}:8000/api', needs.iac.outputs.ec2_ip || 'localhost') }}
+      push: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    secrets: inherit
 
-  frontend-docker:
-    name: Frontend Docker Publish
-    needs: [detect-changes, frontend-build, iac, frontend-docker-scan]
-    if: always() && needs.detect-changes.outputs.frontend_code == 'true' && (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') && (needs.iac.result == 'success' || needs.iac.result == 'skipped') && needs.frontend-docker-scan.result == 'success'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Resolve EC2 IP address
-        id: resolve_ip
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ secrets.AWS_REGION || 'eu-north-1' }}
-          AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
-          STATIC_IP: ${{ secrets.AWS_EC2_IP }}
-          PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
-        run: bash .github/scripts/resolve_ip.sh
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Docker Hub
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./Front
-          file: ./Front/Dockerfile
-          push: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:${{ github.sha }}
-          build-args: |
-            NEXT_PUBLIC_API_URL=http://${{ steps.resolve_ip.outputs.ec2_ip }}:8000/api
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
-
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 4c. DÉPLOIEMENT DU FRONTEND SUR AWS K3S
+  # ═══════════════════════════════════════════════════════════════════════════
   deploy-frontend:
     name: Deploy Frontend
-    needs: [detect-changes, frontend-docker, iac]
-    if: always() && needs.detect-changes.outputs.frontend_deploy == 'true' && (needs.frontend-docker.result == 'success' || needs.frontend-docker.result == 'skipped') && needs.iac.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    needs: [detect-changes, frontend-docker, iac, deploy-backend]
+    if: always() && !cancelled() && needs.detect-changes.outputs.frontend_deploy == 'true' && (needs.frontend-docker.result == 'success' || needs.frontend-docker.result == 'skipped') && (needs.deploy-backend.result == 'success' || needs.deploy-backend.result == 'skipped') && needs.iac.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     concurrency:
-      group: aws-ec2-deployment
+      group: aws-ec2-frontend-deploy
       cancel-in-progress: false
     runs-on: ubuntu-latest
 
@@ -702,13 +685,21 @@ jobs:
       - name: Resolve EC2 IP address
         id: resolve_ip
         env:
+          IAC_IP: ${{ needs.iac.outputs.ec2_ip }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_REGION: ${{ secrets.AWS_REGION || 'eu-north-1' }}
           AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
           STATIC_IP: ${{ secrets.AWS_EC2_IP }}
           PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
-        run: bash .github/scripts/resolve_ip.sh
+        run: |
+          if [ -n "$IAC_IP" ]; then
+            echo "Utilisation de l'IP fournie par le job IaC : $IAC_IP"
+            echo "ec2_ip=$IAC_IP" >> "$GITHUB_OUTPUT"
+          else
+            echo "IP non fournie par l'IaC, exécution du script de résolution..."
+            bash .github/scripts/resolve_ip.sh
+          fi
 
       - name: Copy Kubernetes manifests to EC2
         uses: appleboy/scp-action@v0.1.7
