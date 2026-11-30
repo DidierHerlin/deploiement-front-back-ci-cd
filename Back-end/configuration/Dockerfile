@@ -22,6 +22,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 
 COPY . .
 
+# Collecte des fichiers statiques pour Whitenoise en production
+RUN python manage.py collectstatic --noinput
+
 EXPOSE 8000
 
 CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "3", "wsgi:application"]

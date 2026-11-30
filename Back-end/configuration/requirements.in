@@ -28,8 +28,9 @@ pypdf>=6.21.4
 reportlab>=5.0.0
 python-dateutil>=2.9.0
 
-# Serveur WSGI de Production
+# Serveur WSGI de Production & Fichiers statiques
 gunicorn>=23.0.0
+whitenoise>=6.9.0
 
 # Outils de tests et couverture de code
 coverage>=7.6.0
