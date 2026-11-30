@@ -650,7 +650,7 @@ jobs:
       artifact_name: trivy-docker-frontend-report
       summary_title: "Rapport de Sécurité Trivy (Image Docker Frontend)"
       build_args: |
-        NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL || 'https://api-gestion-immobilier.duckdns.org/api' }}
+        NEXT_PUBLIC_API_URL=https://api-gestion-immobilier.duckdns.org/api
       push: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     secrets: inherit
 
