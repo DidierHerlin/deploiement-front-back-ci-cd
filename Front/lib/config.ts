@@ -1,10 +1,10 @@
 /**
- * Configuration centralisée de l'URL de l'API Backend.
+ * Configuration centralisée de l'URL de l'API Backend (Production HTTPS DuckDNS).
  *
  * Priorités :
  * 1. Côté serveur (SSR / Route handlers) : process.env.INTERNAL_API_URL si présent (ex: http://backend:8000/api)
- * 2. process.env.NEXT_PUBLIC_API_URL (défini au build / dans l'environnement, ex: http://localhost:8000/api)
- * 3. Côté navigateur : détecte automatiquement l'hôte actuel (ex: 13.53.227.16 ou domaine) sur le port 8000
+ * 2. process.env.NEXT_PUBLIC_API_URL (défini au build / dans l'environnement)
+ * 3. Côté navigateur : détecte DuckDNS pour forcer https://api-gestion-immobilier.duckdns.org/api (évite tout Mixed Content)
  * 4. Côté serveur / fallback : localhost:8000/api
  */
 export function getApiUrl(): string {
