@@ -221,6 +221,11 @@ CSRF_TRUSTED_ORIGINS = [origin.rstrip("/") for origin in _raw_csrf_origins if or
 
 CORS_PREFLIGHT_MAX_AGE = config("CORS_PREFLIGHT_MAX_AGE", default=86400, cast=int)
 
+# Support SSL / HTTPS derrière reverse proxy (Traefik / Nginx)
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
+USE_X_FORWARDED_PORT = True
+
 
 LANGUAGE_CODE = "fr-fr"
 TIME_ZONE = config("TIME_ZONE", default="Indian/Antananarivo")

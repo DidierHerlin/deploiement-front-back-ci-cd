@@ -28,9 +28,9 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
 
       # CORS & Frontend
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://gestion-immobilier.duckdns.org:3000}
-      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://gestion-immobilier.duckdns.org:3000}
-      FRONTEND_URL: ${FRONTEND_URL:-http://gestion-immobilier.duckdns.org:3000}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,https://gestion-immobilier.duckdns.org}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,https://gestion-immobilier.duckdns.org}
+      FRONTEND_URL: ${FRONTEND_URL:-https://gestion-immobilier.duckdns.org}
       CORS_PREFLIGHT_MAX_AGE: ${CORS_PREFLIGHT_MAX_AGE:-86400}
 
       # Email (SMTP)
@@ -70,13 +70,13 @@ services:
       context: ./Front
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://gestion-immobilier.duckdns.org:8000/api}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api-gestion-immobilier.duckdns.org/api}
     container_name: immobilier-frontend
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://gestion-immobilier.duckdns.org:8000/api}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api-gestion-immobilier.duckdns.org/api}
       INTERNAL_API_URL: ${INTERNAL_API_URL:-http://backend:8000/api}
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
