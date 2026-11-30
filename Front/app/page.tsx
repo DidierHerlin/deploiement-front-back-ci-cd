@@ -31,7 +31,10 @@ import {
   Menu,
   FileText,
   Building,
+  CalendarPlus,
 } from "lucide-react"
+
+import ReservationModal from "@/components/organisms/ReservationModal"
 
 import {
   Bien,
@@ -75,6 +78,8 @@ export default function HomePage() {
   // Modal de découverte du bien
   const [selectedBien, setSelectedBien] = useState<Bien | null>(null)
   const [currentPhotoIdx, setCurrentPhotoIdx] = useState<number>(0)
+  const [reservationBien, setReservationBien] = useState<Bien | null>(null)
+  const [toastMessage, setToastMessage] = useState<string>("")
 
   // États de navigation et modales du header
   const [showFeaturesMenu, setShowFeaturesMenu] = useState<boolean>(false)
@@ -1000,32 +1005,52 @@ export default function HomePage() {
               {/* Actions de réservation / visite */}
               <div className="pt-4 border-t border-[#EDE6DC] dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <button
+                  type="button"
                   onClick={closeBienDetail}
                   className="w-full sm:w-auto px-5 py-3 rounded-xl border border-stone-200 dark:border-slate-700 text-xs font-bold text-stone-700 dark:text-slate-300 hover:bg-stone-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   {t("modal.continue_exploring")}
                 </button>
 
-                {currentUser ? (
-                  <Link
-                    href="/locataire/biens"
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all flex items-center justify-center gap-2 hover:scale-[1.02]"
-                  >
-                    <span>{t("modal.book_option")}</span>
-                    <ArrowRight className="size-4" />
-                  </Link>
-                ) : (
-                  <Link
-                    href={`/login?redirect=${encodeURIComponent("/locataire/biens")}`}
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all flex items-center justify-center gap-2 hover:scale-[1.02]"
-                  >
-                    <LogIn className="size-4" />
-                    <span>{t("modal.sign_in_to_book")}</span>
-                  </Link>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const bienToReserve = selectedBien
+                    closeBienDetail()
+                    setReservationBien(bienToReserve)
+                  }}
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition-all flex items-center justify-center gap-2 hover:scale-[1.02] cursor-pointer"
+                >
+                  <CalendarPlus className="size-4 shrink-0" />
+                  <span>{t("locataire_pages.biens.reserve_title", "Réserver ce bien")}</span>
+                </button>
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL DE RÉSERVATION (Accessible aux visiteurs et utilisateurs connectés)
+      ========================================================================= */}
+      {reservationBien && (
+        <ReservationModal
+          bien={reservationBien as any}
+          user={currentUser}
+          onClose={() => setReservationBien(null)}
+          onSuccess={() => {
+            setReservationBien(null)
+            setToastMessage(t("locataire_pages.biens.reservation_success", "Réservation soumise avec succès ! Nos équipes vous contacteront très rapidement."))
+            setTimeout(() => setToastMessage(""), 5000)
+          }}
+        />
+      )}
+
+      {/* Toast de notification de succès */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-[1100] flex items-center gap-2.5 bg-emerald-600 text-white px-5 py-3 rounded-xl shadow-xl text-xs sm:text-sm font-semibold animate-in fade-in slide-in-from-bottom-3 duration-200">
+          <CheckCircle2 className="size-5 shrink-0" />
+          <span>{toastMessage}</span>
         </div>
       )}
 

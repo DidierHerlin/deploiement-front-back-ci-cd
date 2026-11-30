@@ -24,10 +24,16 @@ class Reservation(models.Model):
 
     locataire = models.ForeignKey(
         Locataire,
-        on_delete=models.PROTECT,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="reservations",
         verbose_name="locataire",
     )
+    nom = models.CharField("nom", max_length=100, blank=True, default="")
+    prenom = models.CharField("prénom", max_length=150, blank=True, default="")
+    email = models.EmailField("email", blank=True, default="")
+    telephone = models.CharField("téléphone", max_length=30, blank=True, default="")
     bien = models.ForeignKey(
         Bien,
         on_delete=models.PROTECT,
@@ -38,7 +44,7 @@ class Reservation(models.Model):
         "commentaire",
         blank=True,
         default="",
-        help_text="Commentaire ou message du locataire.",
+        help_text="Commentaire ou message du demandeur.",
     )
     date_creation = models.DateTimeField("date de création", auto_now_add=True)
     type_reservation = models.CharField(
@@ -57,7 +63,7 @@ class Reservation(models.Model):
         "réponse de l'administrateur",
         blank=True,
         default="",
-        help_text="Réponse de l'admin ou de l'agent immobilier au locataire.",
+        help_text="Réponse de l'admin ou de l'agent immobilier au demandeur.",
     )
     contrat = models.ForeignKey(
         Contrat,
@@ -75,13 +81,65 @@ class Reservation(models.Model):
         verbose_name_plural = "Réservations"
 
     def __str__(self) -> str:
+        demandeur = self.demandeur_nom_complet
         return (
-            f"Réservation #{self.pk} — {self.get_type_reservation_display()} "
-            f"({self.get_statut_display()})"
+            f"Réservation #{self.pk} par {demandeur} — "
+            f"{self.get_type_reservation_display()} ({self.get_statut_display()})"
         )
+
+    @property
+    def demandeur_nom_complet(self) -> str:
+        if self.locataire and getattr(self.locataire, "user", None):
+            full_name = self.locataire.user.get_full_name()
+            if full_name and full_name.strip():
+                return full_name
+        nom_complet = f"{self.prenom} {self.nom}".strip()
+        return nom_complet if nom_complet else "Visiteur"
+
+    @property
+    def demandeur_email(self) -> str:
+        if self.locataire and getattr(self.locataire, "user", None):
+            return self.locataire.user.email or self.email
+        return self.email
+
+    @property
+    def demandeur_telephone(self) -> str:
+        if self.locataire and getattr(self.locataire, "user", None):
+            return getattr(self.locataire.user, "telephone", "") or self.telephone
+        return self.telephone
+
+    def _pre_remplir_depuis_locataire(self) -> None:
+        """Pré-remplit les champs d'identification si un locataire est associé."""
+        if self.locataire and getattr(self.locataire, "user", None):
+            user = self.locataire.user
+            if not self.nom:
+                self.nom = user.nom or ""
+            if not self.prenom:
+                self.prenom = user.prenoms or ""
+            if not self.email:
+                self.email = user.email or ""
+            if not self.telephone:
+                self.telephone = getattr(user, "telephone", "") or ""
+
+    def _valider_champs_demandeur(self) -> None:
+        """Valide que les champs de contact sont obligatoirement renseignés pour un visiteur."""
+        if not self.locataire_id and not self.locataire:
+            errors = {}
+            if not self.nom or not self.nom.strip():
+                errors["nom"] = "Le nom est obligatoire pour une réservation visiteur."
+            if not self.prenom or not self.prenom.strip():
+                errors["prenom"] = "Le prénom est obligatoire pour une réservation visiteur."
+            if not self.email or not self.email.strip():
+                errors["email"] = "L'adresse email est obligatoire pour une réservation visiteur."
+            if not self.telephone or not self.telephone.strip():
+                errors["telephone"] = "Le numéro de téléphone est obligatoire pour une réservation visiteur."
+            if errors:
+                raise ValidationError(errors)
 
     def clean(self) -> None:
         super().clean()
+        self._pre_remplir_depuis_locataire()
+        self._valider_champs_demandeur()
         # Uniquement à la création
         if self.pk is None:
             self._valider_bien_disponible()
@@ -112,6 +170,7 @@ class Reservation(models.Model):
             )
 
     def save(self, *args, **kwargs) -> None:
+        self._pre_remplir_depuis_locataire()
         is_creation = self.pk is None
         if is_creation:
             self.full_clean()

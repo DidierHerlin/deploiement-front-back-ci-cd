@@ -40,6 +40,11 @@ class ReservationViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
     ordering_fields = ["date_creation", "statut"]
     ordering = ["-date_creation"]
 
+    def get_permissions(self):
+        if self.action == "create":
+            return [permissions.AllowAny()]
+        return [permissions.IsAuthenticated(), ReservationPermission()]
+
     def get_serializer_class(self):
         if self.action in ("list", "retrieve"):
             return ReservationDetailSerializer
@@ -49,7 +54,10 @@ class ReservationViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
         return self.filter_by_user_role(super().get_queryset())
 
     def perform_create(self, serializer):
-        locataire = self.request.user.profil_locataire
+        user = getattr(self.request, "user", None)
+        locataire = None
+        if user and user.is_authenticated and hasattr(user, "profil_locataire"):
+            locataire = user.profil_locataire
         serializer.save(locataire=locataire)
 
     def create(self, request: Request, *args, **kwargs) -> Response:
@@ -106,16 +114,30 @@ class ReservationViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
         )
         reservation.save(update_fields=["reponse_admin", "statut"])
 
-        # Notifier le locataire
-        from notifications.services import NotificationService
-        
-        NotificationService.envoyer(
-            utilisateur=reservation.locataire.user,
-            type_notif=Notification.Type.NOUVELLE_RESERVATION,
-            titre="Réponse à votre réservation",
-            message=serializer.validated_data["reponse_admin"],
-            lien=f"/reservations/{reservation.id}"
-        )
+        # Notifier le demandeur
+        dest_user = getattr(getattr(reservation, "locataire", None), "user", None)
+        if dest_user:
+            from notifications.services import NotificationService
+            NotificationService.envoyer(
+                utilisateur=dest_user,
+                type_notif=Notification.Type.NOUVELLE_RESERVATION,
+                titre="Réponse à votre réservation",
+                message=serializer.validated_data["reponse_admin"],
+                lien=f"/reservations/{reservation.id}"
+            )
+        elif reservation.demandeur_email:
+            from django.core.mail import send_mail
+            from django.conf import settings
+            try:
+                send_mail(
+                    subject=f"[Gestion Immobilière] Réponse à votre réservation pour {reservation.bien.titre}",
+                    message=serializer.validated_data["reponse_admin"],
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[reservation.demandeur_email],
+                    fail_silently=True,
+                )
+            except Exception as e:
+                logger.error(f"Erreur d'envoi d'email au demandeur {reservation.demandeur_email}: {e}")
 
         logger.info(
             "Réservation #%s traitée par %s (statut: %s)",
@@ -127,6 +149,6 @@ class ReservationViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
         detail = ReservationDetailSerializer(reservation)
         return Response({
             "success": True,
-            "message": "Réponse envoyée au locataire.",
+            "message": "Réponse envoyée au demandeur.",
             "data": detail.data,
         })

@@ -54,7 +54,7 @@ export interface Notification {
 
 export interface ReservationData {
   id: number
-  locataire: number
+  locataire: number | null
   bien: number
   commentaire: string
   type_reservation: "LOCATION" | "ACHAT"
@@ -62,6 +62,13 @@ export interface ReservationData {
   reponse_admin: string
   contrat: number | null
   date_creation: string
+  nom?: string
+  prenom?: string
+  email?: string
+  telephone?: string
+  demandeur_nom_complet?: string
+  demandeur_email?: string
+  demandeur_telephone?: string
   locataire_nom?: string
   locataire_prenoms?: string
   locataire_email?: string
@@ -929,10 +936,21 @@ export async function getReservation(id: number): Promise<ReservationData> {
   return res.data || (res as any)
 }
 
-export async function creerReservation(payload: { bien: number; commentaire?: string; type_reservation: "LOCATION" | "ACHAT" }): Promise<ReservationData> {
+export async function creerReservation(payload: {
+  bien: number;
+  commentaire?: string;
+  type_reservation: "LOCATION" | "ACHAT";
+  nom?: string;
+  prenom?: string;
+  email?: string;
+  telephone?: string;
+}): Promise<ReservationData> {
+  const token = typeof window !== "undefined" ? getAccessToken() : null
+  const hasValidAuth = !!(token && isTokenValid(token))
   const res = await fetchAPI<{ success: boolean; data: ReservationData }>("/reservations/", {
     method: "POST",
     body: JSON.stringify(payload),
+    skipAuth: !hasValidAuth,
   })
   return res.data || (res as any)
 }

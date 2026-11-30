@@ -20,6 +20,10 @@ class ReservationSerializer(serializers.ModelSerializer):
             "statut",
             "reponse_admin",
             "contrat",
+            "nom",
+            "prenom",
+            "email",
+            "telephone",
             "date_creation",
         ]
         read_only_fields = ["id", "date_creation", "locataire", "statut", "reponse_admin", "contrat"]
@@ -34,6 +38,24 @@ class ReservationSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         bien = attrs.get("bien")
         type_reservation = attrs.get("type_reservation")
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        is_authenticated_locataire = (
+            user
+            and user.is_authenticated
+            and hasattr(user, "profil_locataire")
+            and user.profil_locataire is not None
+        )
+
+        # Si ce n'est pas un locataire authentifié, on exige les champs visiteur
+        if not is_authenticated_locataire:
+            errors = {}
+            for field in ["nom", "prenom", "email", "telephone"]:
+                val = attrs.get(field, "")
+                if not val or not str(val).strip():
+                    errors[field] = "Ce champ est obligatoire pour une réservation visiteur."
+            if errors:
+                raise serializers.ValidationError(errors)
 
         if bien and type_reservation:
             if (
@@ -53,15 +75,20 @@ class ReservationSerializer(serializers.ModelSerializer):
 
         return attrs
 
-# Liste détaillé duu réservation
+
+# Liste détaillée de la réservation
 class ReservationDetailSerializer(serializers.ModelSerializer):
-    # Infos locataire
-    locataire_nom = serializers.CharField(source="locataire.user.nom", read_only=True)
-    locataire_prenoms = serializers.CharField(source="locataire.user.prenoms", read_only=True)
-    locataire_email = serializers.CharField(source="locataire.user.email", read_only=True)
-    locataire_telephone = serializers.CharField(
-        source="locataire.user.telephone", read_only=True, default=""
-    )
+    # Infos demandeur unifiées
+    demandeur_nom_complet = serializers.CharField(read_only=True)
+    demandeur_email = serializers.CharField(read_only=True)
+    demandeur_telephone = serializers.CharField(read_only=True)
+
+    # Infos locataire / demandeur
+    locataire_nom = serializers.SerializerMethodField()
+    locataire_prenoms = serializers.SerializerMethodField()
+    locataire_email = serializers.SerializerMethodField()
+    locataire_telephone = serializers.SerializerMethodField()
+
     bien_titre = serializers.CharField(source="bien.titre", read_only=True)
     bien_type = serializers.CharField(source="bien.type", read_only=True)
     bien_adresse = serializers.CharField(source="bien.adresse", read_only=True)
@@ -92,7 +119,16 @@ class ReservationDetailSerializer(serializers.ModelSerializer):
             "reponse_admin",
             "contrat",
             "date_creation",
-            # Locataire
+            # Champs visiteur
+            "nom",
+            "prenom",
+            "email",
+            "telephone",
+            # Demandeur unifié
+            "demandeur_nom_complet",
+            "demandeur_email",
+            "demandeur_telephone",
+            # Locataire (compatibilité)
             "locataire_nom",
             "locataire_prenoms",
             "locataire_email",
@@ -108,6 +144,26 @@ class ReservationDetailSerializer(serializers.ModelSerializer):
             "bien_statut",
             "bien_nombre_pieces",
         ]
+
+    def get_locataire_nom(self, obj):
+        if obj.locataire and getattr(obj.locataire, "user", None):
+            return obj.locataire.user.nom
+        return obj.nom
+
+    def get_locataire_prenoms(self, obj):
+        if obj.locataire and getattr(obj.locataire, "user", None):
+            return obj.locataire.user.prenoms
+        return obj.prenom
+
+    def get_locataire_email(self, obj):
+        if obj.locataire and getattr(obj.locataire, "user", None):
+            return obj.locataire.user.email
+        return obj.email
+
+    def get_locataire_telephone(self, obj):
+        if obj.locataire and getattr(obj.locataire, "user", None):
+            return getattr(obj.locataire.user, "telephone", "")
+        return obj.telephone
 
 
 class RepondreReservationSerializer(serializers.Serializer):

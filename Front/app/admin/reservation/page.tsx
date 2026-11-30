@@ -2,11 +2,62 @@
 
 import '@/app/admin/admin.css'
 import { useState, useEffect } from 'react'
-import { Eye, Send, FileText, CalendarCheck, X, Search } from 'lucide-react'
+import { Eye, Send, FileText, CalendarCheck, X, Search, Mail, Phone, UserCheck, User } from 'lucide-react'
 import { getReservations, repondreReservation, ReservationData } from '@/lib/api'
 import { useRouter } from 'next/navigation'
 import { useTranslation } from '@/lib/i18n'
 import { formatMontantAr } from '@/lib/utils'
+
+export function getDemandeurInfo(r: ReservationData) {
+  const isVisiteur = !r.locataire
+  const prenom = (r.prenom || r.locataire_prenoms || '').trim()
+  const nom = (r.nom || r.locataire_nom || '').trim()
+  const nomComplet = (
+    r.demandeur_nom_complet ||
+    `${prenom} ${nom}`.trim() ||
+    r.email ||
+    r.locataire_email ||
+    'Visiteur'
+  ).trim()
+  const email = (r.demandeur_email || r.email || r.locataire_email || '—').trim()
+  const telephone = (r.demandeur_telephone || r.telephone || r.locataire_telephone || '').trim()
+
+  let initials = '?'
+  if (prenom && nom) {
+    initials = `${prenom[0]}${nom[0]}`.toUpperCase()
+  } else if (nomComplet && nomComplet !== 'Visiteur') {
+    const parts = nomComplet.split(/\s+/).filter(Boolean)
+    if (parts.length >= 2) {
+      initials = `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    } else {
+      initials = nomComplet.slice(0, 2).toUpperCase()
+    }
+  } else if (email && email !== '—') {
+    initials = email.slice(0, 2).toUpperCase()
+  } else {
+    initials = isVisiteur ? 'VI' : 'LO'
+  }
+
+  return { isVisiteur, prenom, nom, nomComplet, email, telephone, initials }
+}
+
+function DemandeurTypeBadge({ isVisiteur }: { isVisiteur: boolean }) {
+  const { t } = useTranslation()
+  if (isVisiteur) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
+        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+        {t("admin.reservations.type_visitor", "Visiteur")}
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30">
+      <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+      {t("admin.reservations.type_tenant", "Locataire")}
+    </span>
+  )
+}
 
 function StatutBadge({ statut }: { statut: string }) {
   const { t } = useTranslation()
@@ -78,7 +129,9 @@ export default function AdminReservationsPage() {
   useEffect(() => { fetchData() }, [])
 
   const filtered = reservations.filter((r) => {
-    const matchSearch = `${r.locataire_nom || ''} ${r.locataire_prenoms || ''} ${r.bien_titre || ''}`.toLowerCase().includes(search.toLowerCase())
+    const info = getDemandeurInfo(r)
+    const searchTarget = `${info.nomComplet} ${info.email} ${info.telephone} ${r.bien_titre || ''} ${r.bien_adresse || ''} ${r.id}`.toLowerCase()
+    const matchSearch = searchTarget.includes(search.toLowerCase())
     const matchStatut = filterStatut === 'Tous' || r.statut === filterStatut
     return matchSearch && matchStatut
   })
@@ -86,9 +139,14 @@ export default function AdminReservationsPage() {
   const handleRepondre = async () => {
     if (!selected || !reponse.trim()) return
     setSending(true)
+    const isVisiteur = !selected.locataire
     try {
       await repondreReservation(selected.id, { reponse_admin: reponse, statut: newStatut })
-      setToast(t("admin.reservations.reply_sent_toast", 'Réponse envoyée au locataire.'))
+      setToast(
+        isVisiteur
+          ? t("admin.reservations.reply_sent_visitor_toast", "Réponse envoyée par email au visiteur.")
+          : t("admin.reservations.reply_sent_toast", "Réponse envoyée au locataire.")
+      )
       setSelected(null)
       setReponse('')
       setNewStatut('TRAITEE')
@@ -103,7 +161,21 @@ export default function AdminReservationsPage() {
 
   const handleGerer = (r: ReservationData) => {
     const typeContrat = r.type_reservation
-    router.push(`/admin/contrat?reservation_bien=${r.bien}&reservation_locataire=${r.locataire}&reservation_type=${typeContrat}&reservation_id=${r.id}`)
+    const info = getDemandeurInfo(r)
+    if (r.locataire) {
+      router.push(`/admin/contrat?reservation_bien=${r.bien}&reservation_locataire=${r.locataire}&reservation_type=${typeContrat}&reservation_id=${r.id}`)
+    } else {
+      const params = new URLSearchParams({
+        reservation_bien: String(r.bien),
+        reservation_type: typeContrat,
+        reservation_id: String(r.id),
+        candidat_nom: info.nom,
+        candidat_prenom: info.prenom,
+        candidat_email: info.email,
+        candidat_telephone: info.telephone,
+      })
+      router.push(`/admin/contrat?${params.toString()}`)
+    }
   }
 
   return (
@@ -179,42 +251,60 @@ export default function AdminReservationsPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
-                    <td>
-                      <div className="flex items-center gap-2.5">
-                        <div className="user-initial blue border border-transparent dark:border-slate-700/80 dark:bg-blue-500/15 dark:text-blue-300 shrink-0">
-                          {r.locataire_prenoms?.[0] || '?'}{r.locataire_nom?.[0] || '?'}
+                filtered.map((r) => {
+                  const info = getDemandeurInfo(r)
+                  return (
+                    <tr key={r.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
+                      <td>
+                        <div className="flex items-center gap-2.5">
+                          <div className={`user-initial border shrink-0 ${
+                            info.isVisiteur 
+                              ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' 
+                              : 'blue border-transparent dark:border-slate-700/80 dark:bg-blue-500/15 dark:text-blue-300'
+                          }`}>
+                            {info.initials}
+                          </div>
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <strong className="text-slate-900 dark:text-slate-100">{info.nomComplet}</strong>
+                              <DemandeurTypeBadge isVisiteur={info.isVisiteur} />
+                            </div>
+                            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+                              <span>{info.email}</span>
+                              {info.telephone && (
+                                <>
+                                  <span className="hidden sm:inline">•</span>
+                                  <span>{info.telephone}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        <div>
-                          <strong className="text-slate-900 dark:text-slate-100 block">{r.locataire_prenoms} {r.locataire_nom}</strong>
-                          <small className="block text-slate-500 dark:text-slate-400 text-xs mt-0.5">{r.locataire_email}</small>
+                      </td>
+                      <td>
+                        <strong className="text-slate-900 dark:text-slate-100 block">{r.bien_titre}</strong>
+                        <small className="block text-slate-500 dark:text-slate-400 text-xs mt-0.5">{r.bien_adresse}</small>
+                      </td>
+                      <td><TypeBadge type={r.type_reservation} /></td>
+                      <td><StatutBadge statut={r.statut} /></td>
+                      <td className="text-slate-700 dark:text-slate-300 text-xs whitespace-nowrap">
+                        {new Date(r.date_creation).toLocaleDateString('fr-FR')}
+                      </td>
+                      <td>
+                        <div className="row-actions flex items-center justify-end">
+                          <button 
+                            onClick={() => { setSelected(r); setReponse('') }} 
+                            className="p-1.5 rounded-md text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10 transition-colors cursor-pointer" 
+                            title={t("forms.view", "Voir le détail")}
+                            aria-label={t("forms.view", "Voir le détail")}
+                          >
+                            <Eye size={15} />
+                          </button>
                         </div>
-                      </div>
-                    </td>
-                    <td>
-                      <strong className="text-slate-900 dark:text-slate-100 block">{r.bien_titre}</strong>
-                      <small className="block text-slate-500 dark:text-slate-400 text-xs mt-0.5">{r.bien_adresse}</small>
-                    </td>
-                    <td><TypeBadge type={r.type_reservation} /></td>
-                    <td><StatutBadge statut={r.statut} /></td>
-                    <td className="text-slate-700 dark:text-slate-300 text-xs">
-                      {new Date(r.date_creation).toLocaleDateString('fr-FR')}
-                    </td>
-                    <td>
-                      <div className="row-actions flex items-center justify-end">
-                        <button 
-                          onClick={() => { setSelected(r); setReponse('') }} 
-                          className="p-1.5 rounded-md text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10 transition-colors cursor-pointer" 
-                          title={t("forms.view", "Voir le détail")}
-                          aria-label={t("forms.view", "Voir le détail")}
-                        >
-                          <Eye size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                    </tr>
+                  )
+                })
               )}
             </tbody>
           </table>
@@ -254,25 +344,42 @@ export default function AdminReservationsPage() {
               <StatutBadge statut={selected.statut} />
             </div>
 
-            {/* Locataire info */}
-            <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-              {t("admin.reservations.tenant_info", "Information sur le candidat / locataire")}
-            </h4>
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 text-xs mb-4 flex flex-col gap-1.5">
-              <p className="font-semibold text-slate-900 dark:text-slate-100 text-sm m-0">
-                {selected.locataire_prenoms} {selected.locataire_nom}
-              </p>
-              <p className="text-slate-600 dark:text-slate-300 m-0">
-                <span className="text-slate-500 dark:text-slate-400">{t("profile.email", "Email")} : </span>
-                {selected.locataire_email}
-              </p>
-              {selected.locataire_telephone && (
-                <p className="text-slate-600 dark:text-slate-300 m-0">
-                  <span className="text-slate-500 dark:text-slate-400">{t("profile.phone", "Tél")} : </span>
-                  {selected.locataire_telephone}
-                </p>
-              )}
-            </div>
+            {/* Locataire / Candidat info */}
+            {(() => {
+              const selectedInfo = getDemandeurInfo(selected)
+              return (
+                <>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider m-0">
+                      {selectedInfo.isVisiteur
+                        ? t("admin.reservations.visitor_info", "Information sur le candidat (Visiteur)")
+                        : t("admin.reservations.tenant_info", "Information sur le candidat / locataire")}
+                    </h4>
+                    <DemandeurTypeBadge isVisiteur={selectedInfo.isVisiteur} />
+                  </div>
+                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 text-xs mb-4 flex flex-col gap-2">
+                    <p className="font-semibold text-slate-900 dark:text-slate-100 text-sm m-0">
+                      {selectedInfo.nomComplet}
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
+                      <p className="m-0 flex items-center gap-1.5">
+                        <span className="text-slate-500 dark:text-slate-400 font-medium">{t("profile.email", "Email")} : </span>
+                        <span className="font-medium text-slate-800 dark:text-slate-200">{selectedInfo.email}</span>
+                      </p>
+                      <p className="m-0 flex items-center gap-1.5">
+                        <span className="text-slate-500 dark:text-slate-400 font-medium">{t("profile.phone", "Tél")} : </span>
+                        <span className="font-medium text-slate-800 dark:text-slate-200">{selectedInfo.telephone || '—'}</span>
+                      </p>
+                    </div>
+                    {selectedInfo.isVisiteur && (
+                      <div className="mt-1 p-2 rounded bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/40 text-[11px] text-amber-800 dark:text-amber-300">
+                        ℹ {t("admin.reservations.visitor_notice", "Ce candidat est un visiteur sans compte locataire. Les réponses lui seront transmises directement à son adresse email.")}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )
+            })()}
 
             {/* Bien info */}
             <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
@@ -371,6 +478,11 @@ export default function AdminReservationsPage() {
                         rows={3}
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 resize-y"
                       />
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
+                        {!selected.locataire
+                          ? t("admin.reservations.reply_helper_visitor", "Le message sera envoyé directement par email au visiteur.")
+                          : t("admin.reservations.reply_helper_tenant", "Le message sera envoyé au locataire par notification interne et par email.")}
+                      </span>
                     </label>
                   </div>
                   

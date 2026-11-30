@@ -16,10 +16,14 @@ function AjouterContratContent() {
   const locataireParam = searchParams.get("locataire")
   const typeContratParam = searchParams.get("type_contrat")
   const reservationId = searchParams.get("reservation_id")
+  const candidatNom = searchParams.get("candidat_nom")
+  const candidatPrenom = searchParams.get("candidat_prenom")
+  const candidatEmail = searchParams.get("candidat_email")
+  const candidatTel = searchParams.get("candidat_telephone")
 
   const initialData: Partial<CreerContratPayload> = {}
-  if (bienParam) initialData.bien = Number(bienParam)
-  if (locataireParam) initialData.locataire = Number(locataireParam)
+  if (bienParam && !isNaN(Number(bienParam))) initialData.bien = Number(bienParam)
+  if (locataireParam && !isNaN(Number(locataireParam))) initialData.locataire = Number(locataireParam)
   if (typeContratParam) initialData.type_contrat = typeContratParam as "LOCATION" | "ACHAT"
 
   const handleSubmit = async (data: CreerContratPayload) => {
@@ -43,9 +47,18 @@ function AjouterContratContent() {
       </button>
 
       {reservationId && (
-        <div className="agent-info-box blue">
+        <div className={`agent-info-box ${candidatNom || candidatEmail ? 'amber' : 'blue'}`}>
           <strong><ClipboardList size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 6 }} />Contrat depuis la réservation #{reservationId}</strong>
-          <div>Les informations ont été préremplies automatiquement.</div>
+          <div>
+            {candidatNom || candidatEmail ? (
+              <span>
+                Candidat visiteur : <strong>{[candidatPrenom, candidatNom].filter(Boolean).join(' ') || candidatEmail}</strong> ({candidatEmail || 'sans email'}{candidatTel ? ` • ${candidatTel}` : ''}).<br />
+                Veuillez sélectionner son compte locataire pour finaliser le contrat.
+              </span>
+            ) : (
+              'Les informations ont été préremplies automatiquement.'
+            )}
+          </div>
         </div>
       )}
 

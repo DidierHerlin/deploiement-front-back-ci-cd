@@ -334,10 +334,26 @@ class NotificationService:
     def notifier_nouvelle_reservation(cls, reservation):
         """Notifie les administrateurs et agents d'une nouvelle réservation."""
         from utilisateur.models import Utilisateur
-        nom_locataire = reservation.locataire.user.get_full_name()
+        nom_demandeur = getattr(reservation, "demandeur_nom_complet", None)
+        if not nom_demandeur:
+            if getattr(reservation, "locataire", None) and getattr(reservation.locataire, "user", None):
+                nom_demandeur = reservation.locataire.user.get_full_name()
+            else:
+                nom_demandeur = f"{getattr(reservation, 'prenom', '')} {getattr(reservation, 'nom', '')}".strip() or "Visiteur"
+
+        email_demandeur = getattr(reservation, "demandeur_email", None) or getattr(reservation, "email", "")
+        tel_demandeur = getattr(reservation, "demandeur_telephone", None) or getattr(reservation, "telephone", "")
         titre_bien = reservation.bien.titre
+
+        info_contact = []
+        if email_demandeur:
+            info_contact.append(f"email: {email_demandeur}")
+        if tel_demandeur:
+            info_contact.append(f"tél: {tel_demandeur}")
+        contact_str = f" ({', '.join(info_contact)})" if info_contact else ""
+
         message = (
-            f"Nouvelle réservation soumise par {nom_locataire} "
+            f"Nouvelle réservation soumise par {nom_demandeur}{contact_str} "
             f"pour le bien « {titre_bien} » "
             f"(type : {reservation.get_type_reservation_display()})."
         )

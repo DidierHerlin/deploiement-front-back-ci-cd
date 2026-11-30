@@ -112,6 +112,52 @@ class ReservationCreateTests(APITestCase):
         response = self.client.post("/api/reservations/", data)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(response.data["success"])
+        # Vérifier que le locataire et ses infos sont bien rattachés
+        res_id = response.data["data"]["id"]
+        res_obj = Reservation.objects.get(id=res_id)
+        self.assertEqual(res_obj.locataire, self.loc)
+        self.assertEqual(res_obj.nom, self.loc_user.nom)
+        self.assertEqual(res_obj.email, self.loc_user.email)
+
+    def test_create_reservation_as_visiteur_non_connecte(self):
+        # Visiteur non authentifié avec toutes ses coordonnées
+        data = {
+            "bien": self.bien.id,
+            "type_reservation": "LOCATION",
+            "nom": "Dupont",
+            "prenom": "Jean",
+            "email": "jean.dupont@test.com",
+            "telephone": "+261340000000",
+            "commentaire": "Visite souhaitée samedi.",
+        }
+        response = self.client.post("/api/reservations/", data)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(response.data["success"])
+        res_id = response.data["data"]["id"]
+        res_obj = Reservation.objects.get(id=res_id)
+        self.assertIsNone(res_obj.locataire)
+        self.assertEqual(res_obj.nom, "Dupont")
+        self.assertEqual(res_obj.prenom, "Jean")
+        self.assertEqual(res_obj.email, "jean.dupont@test.com")
+        self.assertEqual(res_obj.telephone, "+261340000000")
+        self.assertEqual(res_obj.demandeur_nom_complet, "Jean Dupont")
+
+    def test_create_reservation_as_visiteur_champs_manquants(self):
+        # Visiteur avec des champs obligatoires manquants
+        data = {
+            "bien": self.bien.id,
+            "type_reservation": "LOCATION",
+            "nom": "",
+            "prenom": "",
+            "email": "",
+            "telephone": "",
+        }
+        response = self.client.post("/api/reservations/", data)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("nom", response.data)
+        self.assertIn("prenom", response.data)
+        self.assertIn("email", response.data)
+        self.assertIn("telephone", response.data)
 
     def test_create_reservation_bien_non_disponible(self):
         self.bien.statut = Bien.StatutBien.LOUE
@@ -196,6 +242,24 @@ class ReservationRepondreTests(APITestCase):
         )
         self.assertIn(response.status_code, [status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND])
 
+    def test_repondre_visiteur_sans_compte_locataire(self):
+        res_visiteur = Reservation.objects.create(
+            bien=self.bien,
+            locataire=None,
+            nom="Visiteur",
+            prenom="Paul",
+            email="paul.visiteur@test.com",
+            telephone="+261320000000",
+            type_reservation=Reservation.TypeReservation.LOCATION,
+            statut=Reservation.StatutReservation.EN_ATTENTE,
+        )
+        self.client.force_authenticate(user=self.admin)
+        data = {"reponse_admin": "Bienvenue !", "statut": "TRAITEE"}
+        response = self.client.post(f"/api/reservations/{res_visiteur.id}/repondre/", data)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        res_visiteur.refresh_from_db()
+        self.assertEqual(res_visiteur.statut, Reservation.StatutReservation.TRAITEE)
+
 
 class ReservationModelTests(APITestCase):
 
@@ -222,3 +286,44 @@ class ReservationModelTests(APITestCase):
         data = {"bien": bien_vente.id, "type_reservation": "LOCATION"}
         response = self.client.post("/api/reservations/", data)
         self.assertIn(response.status_code, [status.HTTP_400_BAD_REQUEST])
+
+    def test_clean_visiteur_valide(self):
+        r = Reservation(
+            bien=self.bien,
+            locataire=None,
+            nom="Martin",
+            prenom="Sophie",
+            email="sophie@test.com",
+            telephone="0341122334",
+            type_reservation=Reservation.TypeReservation.LOCATION
+        )
+        r.clean()
+        self.assertEqual(r.demandeur_nom_complet, "Sophie Martin")
+        self.assertEqual(r.demandeur_email, "sophie@test.com")
+        self.assertEqual(r.demandeur_telephone, "0341122334")
+
+    def test_clean_visiteur_champs_manquants_raises_error(self):
+        from django.core.exceptions import ValidationError
+        r = Reservation(
+            bien=self.bien,
+            locataire=None,
+            type_reservation=Reservation.TypeReservation.LOCATION
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            r.clean()
+        self.assertIn("nom", ctx.exception.message_dict)
+        self.assertIn("prenom", ctx.exception.message_dict)
+        self.assertIn("email", ctx.exception.message_dict)
+        self.assertIn("telephone", ctx.exception.message_dict)
+
+    def test_clean_locataire_pre_remplit_champs(self):
+        r = Reservation(
+            bien=self.bien,
+            locataire=self.loc,
+            type_reservation=Reservation.TypeReservation.LOCATION
+        )
+        r.clean()
+        self.assertEqual(r.nom, self.loc_user.nom)
+        self.assertEqual(r.prenom, self.loc_user.prenoms)
+        self.assertEqual(r.email, self.loc_user.email)
+        self.assertEqual(r.demandeur_nom_complet, self.loc_user.get_full_name())

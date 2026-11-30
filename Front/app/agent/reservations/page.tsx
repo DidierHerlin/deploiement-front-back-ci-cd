@@ -17,6 +17,29 @@ function TypeBadge({ type }: { type: string }) {
   return <span className={`agent-badge ${isLocation ? 'location' : 'achat'}`}>{isLocation ? 'Location' : 'Achat'}</span>
 }
 
+function DemandeurBadge({ isVisiteur }: { isVisiteur: boolean }) {
+  if (isVisiteur) {
+    return <span className="agent-badge attente">Visiteur</span>
+  }
+  return <span className="agent-badge location">Locataire</span>
+}
+
+function getDemandeurInfo(r: ReservationData) {
+  const isVisiteur = !r.locataire
+  const prenom = (r.prenom || r.locataire_prenoms || '').trim()
+  const nom = (r.nom || r.locataire_nom || '').trim()
+  const nomComplet = (
+    r.demandeur_nom_complet ||
+    `${prenom} ${nom}`.trim() ||
+    r.email ||
+    r.locataire_email ||
+    'Visiteur'
+  ).trim()
+  const email = (r.demandeur_email || r.email || r.locataire_email || '—').trim()
+  const telephone = (r.demandeur_telephone || r.telephone || r.locataire_telephone || '').trim()
+  return { isVisiteur, prenom, nom, nomComplet, email, telephone }
+}
+
 export default function AgentReservationsPage() {
   const router = useRouter()
   const [reservations, setReservations] = useState<ReservationData[]>([])
@@ -43,7 +66,9 @@ export default function AgentReservationsPage() {
   const pendingCount = reservations.filter(r => r.statut === 'EN_ATTENTE').length
 
   const filtered = reservations.filter((r) => {
-    const matchSearch = `${r.locataire_nom || ''} ${r.locataire_prenoms || ''} ${r.bien_titre || ''}`.toLowerCase().includes(search.toLowerCase())
+    const info = getDemandeurInfo(r)
+    const searchTarget = `${info.nomComplet} ${info.email} ${info.telephone} ${r.bien_titre || ''} ${r.bien_adresse || ''} ${r.id}`.toLowerCase()
+    const matchSearch = searchTarget.includes(search.toLowerCase())
     const matchStatut = filterStatut === 'Tous' || r.statut === filterStatut
     return matchSearch && matchStatut
   })
@@ -51,9 +76,10 @@ export default function AgentReservationsPage() {
   const handleRepondre = async () => {
     if (!selected || !reponse.trim()) return
     setSending(true)
+    const isVisiteur = !selected.locataire
     try {
       await repondreReservation(selected.id, { reponse_admin: reponse, statut: 'TRAITEE' })
-      setToast('Réponse envoyée au locataire.')
+      setToast(isVisiteur ? 'Réponse envoyée par email au visiteur.' : 'Réponse envoyée au locataire.')
       setSelected(null)
       setReponse('')
       fetchData()
@@ -67,7 +93,21 @@ export default function AgentReservationsPage() {
 
   const handleGerer = (r: ReservationData) => {
     const typeContrat = r.type_reservation
-    router.push(`/agent/contrats/ajouter?bien=${r.bien}&locataire=${r.locataire}&type_contrat=${typeContrat}&reservation_id=${r.id}`)
+    const info = getDemandeurInfo(r)
+    if (r.locataire) {
+      router.push(`/agent/contrats/ajouter?bien=${r.bien}&locataire=${r.locataire}&type_contrat=${typeContrat}&reservation_id=${r.id}`)
+    } else {
+      const params = new URLSearchParams({
+        bien: String(r.bien),
+        type_contrat: typeContrat,
+        reservation_id: String(r.id),
+        candidat_nom: info.nom,
+        candidat_prenom: info.prenom,
+        candidat_email: info.email,
+        candidat_telephone: info.telephone,
+      })
+      router.push(`/agent/contrats/ajouter?${params.toString()}`)
+    }
   }
 
   return (
@@ -118,7 +158,7 @@ export default function AgentReservationsPage() {
             <table className="agent-table">
               <thead>
                 <tr>
-                  <th>Locataire</th>
+                  <th>Candidat / Locataire</th>
                   <th>Bien</th>
                   <th>Type</th>
                   <th>Statut</th>
@@ -127,20 +167,33 @@ export default function AgentReservationsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((r) => (
-                  <tr key={r.id}>
-                    <td><strong style={{ color: 'var(--navy)' }}>{r.locataire_prenoms} {r.locataire_nom}</strong></td>
-                    <td>{r.bien_titre}</td>
-                    <td><TypeBadge type={r.type_reservation} /></td>
-                    <td><StatutBadge statut={r.statut} /></td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{new Date(r.date_creation).toLocaleDateString('fr-FR')}</td>
-                    <td className="center">
-                      <button className="agent-row-chev" style={{ margin: '0 auto' }} onClick={() => { setSelected(r); setReponse('') }} title="Voir le détail" aria-label={`Voir la réservation ${r.id}`}>
-                        <Eye size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map((r) => {
+                  const info = getDemandeurInfo(r)
+                  return (
+                    <tr key={r.id}>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <strong style={{ color: 'var(--navy)' }}>{info.nomComplet}</strong>
+                            <DemandeurBadge isVisiteur={info.isVisiteur} />
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--muted-foreground)' }}>
+                            {info.email}{info.telephone ? ` • ${info.telephone}` : ''}
+                          </div>
+                        </div>
+                      </td>
+                      <td>{r.bien_titre}</td>
+                      <td><TypeBadge type={r.type_reservation} /></td>
+                      <td><StatutBadge statut={r.statut} /></td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{new Date(r.date_creation).toLocaleDateString('fr-FR')}</td>
+                      <td className="center">
+                        <button className="agent-row-chev" style={{ margin: '0 auto' }} onClick={() => { setSelected(r); setReponse('') }} title="Voir le détail" aria-label={`Voir la réservation ${r.id}`}>
+                          <Eye size={16} />
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -163,12 +216,31 @@ export default function AgentReservationsPage() {
               <StatutBadge statut={selected.statut} />
             </div>
 
-            <h4 className="agent-detail-label">Locataire</h4>
-            <div className="agent-info-box blue" style={{ marginBottom: 16 }}>
-              <strong>{selected.locataire_prenoms} {selected.locataire_nom}</strong>
-              <div>Email : {selected.locataire_email}</div>
-              {selected.locataire_telephone && <div>Tél : {selected.locataire_telephone}</div>}
-            </div>
+            {(() => {
+              const selectedInfo = getDemandeurInfo(selected)
+              return (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <h4 className="agent-detail-label" style={{ margin: 0 }}>
+                      {selectedInfo.isVisiteur ? 'Candidat (Visiteur sans compte)' : 'Locataire'}
+                    </h4>
+                    <DemandeurBadge isVisiteur={selectedInfo.isVisiteur} />
+                  </div>
+                  <div className={`agent-info-box ${selectedInfo.isVisiteur ? 'amber' : 'blue'}`} style={{ marginBottom: 16 }}>
+                    <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>
+                      {selectedInfo.nomComplet}
+                    </div>
+                    <div>Email : {selectedInfo.email}</div>
+                    {selectedInfo.telephone && <div>Tél : {selectedInfo.telephone}</div>}
+                    {selectedInfo.isVisiteur && (
+                      <div style={{ marginTop: 8, fontSize: 11.5, opacity: 0.9 }}>
+                        ℹ Ce candidat a réservé sans être connecté. Les notifications et réponses lui seront envoyées directement par email.
+                      </div>
+                    )}
+                  </div>
+                </>
+              )
+            })()}
 
             <h4 className="agent-detail-label">Bien</h4>
             <div className="agent-info-box blue" style={{ background: '#f8fafc', borderColor: 'var(--border)', color: 'var(--navy)' }}>
@@ -193,7 +265,9 @@ export default function AgentReservationsPage() {
                   <FileText size={16} /> Gérer — Créer le contrat
                 </button>
 
-                <h4 className="agent-detail-label">Répondre au locataire</h4>
+                <h4 className="agent-detail-label">
+                  {!selected.locataire ? 'Répondre au candidat visiteur' : 'Répondre au locataire'}
+                </h4>
                 <label className="agent-field full">
                   <textarea
                     value={reponse}
@@ -203,6 +277,11 @@ export default function AgentReservationsPage() {
                       : "Ex : Votre réservation a été validée. Veuillez consulter votre contrat de vente."}
                     rows={3}
                   />
+                  <span style={{ fontSize: 11, color: 'var(--muted-foreground)', marginTop: 4, display: 'block' }}>
+                    {!selected.locataire
+                      ? 'La réponse sera envoyée directement par email à l\'adresse du visiteur.'
+                      : 'La réponse sera transmise au locataire par notification interne et par email.'}
+                  </span>
                 </label>
                 <div className="agent-modal-actions" style={{ borderTop: 0, paddingTop: 12, marginTop: 12 }}>
                   <button className="agent-btn agent-btn-ghost" onClick={() => setSelected(null)}>Fermer</button>
