@@ -242,3 +242,36 @@ def generate_quittance_pdf(paiement):
         raise Exception(f"Erreur de sauvegarde : {e}")
 
 
+QUITTANCE_TOKEN_SALT = "quittance_download_salt"
+QUITTANCE_TOKEN_MAX_AGE = 60 * 60 * 24 * 90  # 90 jours
+
+
+def generate_quittance_download_token(paiement_id):
+    """
+    Génère un jeton sécurisé avec signature et horodatage pour le téléchargement
+    d'une quittance depuis un lien email.
+    """
+    from django.core.signing import TimestampSigner
+
+    signer = TimestampSigner(salt=QUITTANCE_TOKEN_SALT)
+    return signer.sign(str(paiement_id))
+
+
+def verify_quittance_download_token(token, paiement_id, max_age=QUITTANCE_TOKEN_MAX_AGE):
+    """
+    Vérifie la validité d'un jeton signé pour un paiement donné.
+    Retourne True si le jeton est valide et correspond à l'ID du paiement, False sinon.
+    """
+    if not token:
+        return False
+    from django.core.signing import TimestampSigner, BadSignature, SignatureExpired
+
+    signer = TimestampSigner(salt=QUITTANCE_TOKEN_SALT)
+    try:
+        val = signer.unsign(token, max_age=max_age)
+        return str(val) == str(paiement_id)
+    except (BadSignature, SignatureExpired):
+        return False
+
+
+

@@ -128,9 +128,54 @@ class PaiementViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
                 demande.annuler()
         return Response(PaiementSerializer(paiement).data)
 
-    @action(detail=True, methods=["get"])
+    @action(detail=True, methods=["get"], permission_classes=[permissions.AllowAny])
     def quittance(self, request, pk=None):
-        paiement = self.get_object()
+        try:
+            paiement = (
+                Paiement.objects.select_related(
+                    "contrat__bien__proprietaire__user",
+                    "contrat__locataire__user",
+                    "contrat__bien",
+                )
+                .get(pk=pk)
+            )
+        except Paiement.DoesNotExist:
+            return Response(
+                {"error": "Paiement introuvable."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        user = getattr(request, "user", None)
+        token = request.query_params.get("token")
+
+        # Vérification du jeton signé si fourni dans l'URL
+        token_valid = False
+        if token:
+            from .utils import verify_quittance_download_token
+            token_valid = verify_quittance_download_token(token, pk)
+            if not token_valid:
+                return Response(
+                    {"error": "Le jeton de téléchargement est invalide ou a expiré."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+        # Contrôle d'accès si l'utilisateur est connecté et qu'aucun jeton valide n'a été fourni
+        if user and user.is_authenticated and not token_valid:
+            if user.role not in (Utilisateur.Role.ADMIN, Utilisateur.Role.AGENT):
+                contrat = getattr(paiement, "contrat", None)
+                locataire_user = getattr(getattr(contrat, "locataire", None), "user", None)
+                proprietaire_user = getattr(
+                    getattr(getattr(contrat, "bien", None), "proprietaire", None), "user", None
+                )
+
+                is_tenant = locataire_user == user
+                is_owner = proprietaire_user == user
+
+                if not (is_tenant or is_owner):
+                    return Response(
+                        {"error": "Paiement introuvable ou accès non autorisé."},
+                        status=status.HTTP_404_NOT_FOUND
+                    )
 
         if paiement.statut != Paiement.StatutPaiement.PAYE:
             return Response(

@@ -729,10 +729,22 @@ class PaiementQuittanceTests(PaiementTestBase):
         paiement2.montant_paye = paiement2.montant
         paiement2.save()
 
-        # 1. Non authentifie -> 401
+        # 1. Non authentifie (ex: clic direct depuis le lien mail pour un paiement validé) -> 200 OK
         self.client.force_authenticate(user=None)
         res_unauth = self.client.get(f"/api/paiements/{self.paiement.id}/quittance/")
-        self.assertEqual(res_unauth.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(res_unauth.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_unauth["Content-Type"], "application/pdf")
+        self.assertIn("attachment;", res_unauth["Content-Disposition"])
+        self.assertIn(f"quittance-{self.paiement.pk}.pdf", res_unauth["Content-Disposition"])
+
+        # 1b. Test avec jeton valide et invalide
+        from paiement.utils import generate_quittance_download_token
+        valid_token = generate_quittance_download_token(self.paiement.id)
+        res_valid_token = self.client.get(f"/api/paiements/{self.paiement.id}/quittance/?token={valid_token}")
+        self.assertEqual(res_valid_token.status_code, status.HTTP_200_OK)
+
+        res_invalid_token = self.client.get(f"/api/paiements/{self.paiement.id}/quittance/?token=jeton_invalide_xyz")
+        self.assertEqual(res_invalid_token.status_code, status.HTTP_403_FORBIDDEN)
 
         # 2. Locataire 1 telecharge sa propre quittance (Paiement 1) -> 200 OK
         self.client.force_authenticate(user=self.loc_user)
