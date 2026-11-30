@@ -24,3 +24,9 @@ echo "[INFO] Attente du demarrage (timeout 3 min)..."
 sudo k3s kubectl rollout status deployment/frontend -n immobilier --timeout=180s \
   && echo "[OK] Frontend deploye avec succes !" \
   || (echo "[ERROR] ERREUR deploiement frontend !" && sudo k3s kubectl describe pod -n immobilier -l app=frontend && sudo k3s kubectl logs -n immobilier -l app=frontend --tail=50 && exit 1)
+
+# 5. Application de l'Ingress Traefik
+if [ -f /home/ubuntu/k8s/ingress.yaml ]; then
+  echo "[INFO] Application de l'Ingress Traefik..."
+  sudo k3s kubectl apply -f /home/ubuntu/k8s/ingress.yaml
+fi

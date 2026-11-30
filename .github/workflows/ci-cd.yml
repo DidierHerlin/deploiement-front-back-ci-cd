@@ -560,40 +560,7 @@ jobs:
           DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:${{ needs.backend-docker.result == 'success' && github.sha || 'latest' }}
           EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
           EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
-          BACKEND_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL }}
-        with:
-          host: ${{ steps.resolve_ip.outputs.ec2_ip }}
-          username: ubuntu
-          key: ${{ secrets.AWS_EC2_SSH_KEY }}
-          envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, AWS_EC2_IP, ENABLE_HPA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL
-          script: bash /home/ubuntu/k8s/deploy-backend.sh
-
-      - name: Copy Kubernetes manifests to EC2
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ steps.resolve_ip.outputs.ec2_ip }}
-          username: ubuntu
-          key: ${{ secrets.AWS_EC2_SSH_KEY }}
-          source: "k8s/*"
-          target: "/home/ubuntu/k8s"
-          strip_components: 1
-          overwrite: true
-
-      - name: Deploy backend to AWS
-        uses: appleboy/ssh-action@v1.0.3
-        env:
-          DB_HOST: ${{ secrets.AWS_RDS_ENDPOINT }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-          SECRET_KEY: ${{ secrets.SECRET_KEY }}
-          DB_NAME: "postgres"
-          DB_USER: "postgres"
-          DB_PORT: "5432"
-          AWS_EC2_IP: ${{ steps.resolve_ip.outputs.ec2_ip }}
-          ENABLE_HPA: ${{ secrets.ENABLE_HPA }}
-          DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:${{ needs.backend-docker.result == 'success' && github.sha || 'latest' }}
-          EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
-          EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
-          BACKEND_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL }}
+          BACKEND_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL || 'https://api-gestion-immobilier.duckdns.org' }}
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
           username: ubuntu
@@ -683,7 +650,7 @@ jobs:
       artifact_name: trivy-docker-frontend-report
       summary_title: "Rapport de Sécurité Trivy (Image Docker Frontend)"
       build_args: |
-        NEXT_PUBLIC_API_URL=http://${{ needs.iac.outputs.ec2_ip || 'localhost' }}:8000/api
+        NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL || 'https://api-gestion-immobilier.duckdns.org/api' }}
       push: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     secrets: inherit
 

@@ -48,3 +48,9 @@ if [ "$ENABLE_HPA" = "true" ]; then
 else
   echo "[INFO] ENABLE_HPA non defini — HPA ignore (mode economie de ressources)"
 fi
+
+# 7. Application de l'Ingress Traefik
+if [ -f /home/ubuntu/k8s/ingress.yaml ]; then
+  echo "[INFO] Application de l'Ingress Traefik..."
+  sudo k3s kubectl apply -f /home/ubuntu/k8s/ingress.yaml
+fi
