@@ -10,6 +10,25 @@ else
     echo "[OK] K3s deja installe : $(k3s --version)"
 fi
 
+# 1b. Sécurité & santé Traefik / ServiceLB (prévention des erreurs 502 Bad Gateway)
+sudo k3s kubectl delete helmchartconfig traefik -n kube-system --ignore-not-found=true 2>/dev/null || true
+sudo rm -f /var/lib/rancher/k3s/server/manifests/traefik-config.yaml
+if grep -q "'--disable'" /etc/systemd/system/k3s.service 2>/dev/null && grep -E "'traefik'|'servicelb'" /etc/systemd/system/k3s.service 2>/dev/null; then
+    echo "[INFO] Activation de Traefik et ServiceLB dans k3s.service..."
+    sudo sed -i "/'--disable'/ { N; /'traefik'\|'servicelb'/d }" /etc/systemd/system/k3s.service
+    sudo systemctl daemon-reload
+    sudo systemctl restart k3s
+    sleep 15
+fi
+
+# 1c. Installation automatique de cert-manager pour Let's Encrypt si absent
+if ! sudo k3s kubectl get namespace cert-manager &>/dev/null; then
+    echo "[INFO] Installation de cert-manager..."
+    sudo k3s kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.16.2/cert-manager.yaml
+    echo "[INFO] Attente de la disponibilite du webhook cert-manager..."
+    sudo k3s kubectl wait --namespace cert-manager --for=condition=Available deployment/cert-manager-webhook --timeout=120s || true
+fi
+
 # 2. Application du namespace
 echo "[INFO] Application du namespace immobilier..."
 sudo k3s kubectl apply -f /home/ubuntu/k8s/namespace.yaml

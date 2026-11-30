@@ -10,6 +10,10 @@ else
     echo "[OK] K3s deja installe : $(k3s --version)"
 fi
 
+# 1b. Sécurité & santé Traefik / ServiceLB (prévention des erreurs 502 Bad Gateway)
+sudo k3s kubectl delete helmchartconfig traefik -n kube-system --ignore-not-found=true 2>/dev/null || true
+sudo rm -f /var/lib/rancher/k3s/server/manifests/traefik-config.yaml
+
 # 2. Application du namespace
 echo "[INFO] Application du namespace immobilier..."
 sudo k3s kubectl apply -f /home/ubuntu/k8s/namespace.yaml

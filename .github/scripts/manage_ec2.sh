@@ -279,8 +279,6 @@ if [ -n "$AWS_EC2_SSH_KEY" ]; then
       "cloud-init status --wait || true; sudo apt-get update -y && sudo apt-get install -y gettext-base jq curl; mkdir -p /home/ubuntu/k8s"
     echo "[OK] Prérequis de déploiement configurés avec succès (dossier k8s prêt, apt locks libérés)."
   fi
-
-  rm -f "$KEY_FILE"
 fi
 
 echo "═══════════════════════════════════════════════════════════════════════════"
@@ -303,6 +301,17 @@ if [ -n "$DUCKDNS_TOKEN" ] && [ -n "$DUCKDNS_DOMAIN" ]; then
   else
     echo "[WARN] Réponse DuckDNS inattendue : $DUCK_RESP (non bloquant)"
   fi
+
+  # Configuration automatique du cron DuckDNS sur l'instance si SSH est disponible
+  if [ -n "$KEY_FILE" ] && [ -f "$KEY_FILE" ]; then
+    echo "[INFO] Configuration du cron DuckDNS sur le serveur..."
+    ssh -i "$KEY_FILE" -o StrictHostKeyChecking=no -o ConnectTimeout=10 ubuntu@"$PUBLIC_IP" \
+      "(crontab -l 2>/dev/null | grep -v 'duckdns.org'; echo '*/5 * * * * curl -s \"https://www.duckdns.org/update?domains=${DUCKDNS_DOMAIN}&token=${DUCKDNS_TOKEN}&ip=\" >> /var/log/duckdns.log 2>&1') | crontab -" || true
+  fi
+fi
+
+if [ -n "$KEY_FILE" ] && [ -f "$KEY_FILE" ]; then
+  rm -f "$KEY_FILE"
 fi
 
 write_outputs "$PUBLIC_IP" "$FOUND_ID" "$ACTION_STATUS"
