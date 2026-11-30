@@ -80,11 +80,10 @@ metadata:
   name: backend
   namespace: immobilier
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app: backend
   ports:
     - protocol: TCP
       port: 8000
       targetPort: 8000
-      nodePort: 8000
