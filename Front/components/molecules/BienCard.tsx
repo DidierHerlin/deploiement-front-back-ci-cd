@@ -132,11 +132,11 @@ export function BienCard({ bien, onEdit, onDelete, onReserver }: BienCardProps) 
         <h3 className="font-bold text-slate-900 dark:text-white text-base mb-2 line-clamp-1" title={bien.titre}>{bien.titre}</h3>
         
         <div className="flex items-start gap-1.5 text-slate-500 dark:text-slate-400 text-xs mb-4 h-8">
-          <MapPin size={14} className="flex-shrink-0 mt-0.5 text-slate-400 dark:text-slate-500" />
+          <MapPin size={14} className="shrink-0 mt-0.5 text-slate-400 dark:text-slate-500" />
           <span className="line-clamp-2">{bien.adresse}</span>
         </div>
         
-        <div className="grid grid-cols-2 gap-y-2 text-xs text-slate-700 dark:text-slate-300 mb-4 mt-auto">
+        <div className="grid grid-cols-2 gap-y-2 text-xs text-slate-700 dark:text-slate-300 mb-4">
           {(bien?.type || '') !== 'TERRAIN' && (
             <div>
               <span className="block text-slate-400 dark:text-slate-500 text-[10px] uppercase font-semibold">{t("card.surface", "Surface")}</span>
@@ -151,24 +151,31 @@ export function BienCard({ bien, onEdit, onDelete, onReserver }: BienCardProps) 
           )}
         </div>
         
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex items-center justify-between mt-auto">
-          <div className="font-bold text-slate-900 dark:text-white text-lg">
+        <div className={`border-t border-slate-100 dark:border-slate-800 pt-4 mt-auto ${onReserver ? 'flex flex-col gap-3' : 'flex items-center justify-between'}`}>
+          <div className="font-bold text-slate-900 dark:text-white text-base sm:text-lg whitespace-nowrap">
             {(bien?.mode_transaction || '') === 'LOCATION' && bien.loyer_mensuel ? (
-              <>{formatMontantAr(bien.loyer_mensuel)} <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{t("card.per_month", "/ mois")}</span></>
+              <>
+                <span>{formatMontantAr(bien.loyer_mensuel)}</span>{' '}
+                <span className="text-xs font-normal text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {t("card.per_month", "/ mois")}
+                </span>
+              </>
             ) : bien.prix ? (
-              <>{formatMontantAr(bien.prix)}</>
+              <span className="whitespace-nowrap">{formatMontantAr(bien.prix)}</span>
             ) : (
-              <span className="text-sm text-slate-400 dark:text-slate-500 font-normal">{t("card.price_on_request", "Prix sur demande")}</span>
+              <span className="text-sm text-slate-400 dark:text-slate-500 font-normal whitespace-nowrap">
+                {t("card.price_on_request", "Prix sur demande")}
+              </span>
             )}
           </div>
           
           {onReserver ? (
             <button
               onClick={() => onReserver(bien)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer whitespace-nowrap"
             >
-              <CalendarPlus size={14} />
-              {t('locataire_pages.biens.reserve_btn', 'Réserver')}
+              <CalendarPlus size={14} className="shrink-0" />
+              <span>{t('locataire_pages.biens.reserve_btn', 'Réserver ce bien')}</span>
             </button>
           ) : (
             <div className="flex gap-2">
