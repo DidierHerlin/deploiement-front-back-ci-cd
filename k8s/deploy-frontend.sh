@@ -25,7 +25,12 @@ sudo k3s kubectl rollout status deployment/frontend -n immobilier --timeout=180s
   && echo "[OK] Frontend deploye avec succes !" \
   || (echo "[ERROR] ERREUR deploiement frontend !" && sudo k3s kubectl describe pod -n immobilier -l app=frontend && sudo k3s kubectl logs -n immobilier -l app=frontend --tail=50 && exit 1)
 
-# 5. Application de l'Ingress Traefik
+# 5. Application du ClusterIssuer Let's Encrypt & de l'Ingress Traefik
+if [ -f /home/ubuntu/k8s/cluster-issuer.yaml ]; then
+  echo "[INFO] Application du ClusterIssuer Let's Encrypt..."
+  sudo k3s kubectl apply -f /home/ubuntu/k8s/cluster-issuer.yaml
+fi
+
 if [ -f /home/ubuntu/k8s/ingress.yaml ]; then
   echo "[INFO] Application de l'Ingress Traefik..."
   sudo k3s kubectl apply -f /home/ubuntu/k8s/ingress.yaml

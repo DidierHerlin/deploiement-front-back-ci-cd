@@ -49,7 +49,12 @@ else
   echo "[INFO] ENABLE_HPA non defini — HPA ignore (mode economie de ressources)"
 fi
 
-# 7. Application de l'Ingress Traefik
+# 7. Application du ClusterIssuer Let's Encrypt & de l'Ingress Traefik
+if [ -f /home/ubuntu/k8s/cluster-issuer.yaml ]; then
+  echo "[INFO] Application du ClusterIssuer Let's Encrypt..."
+  sudo k3s kubectl apply -f /home/ubuntu/k8s/cluster-issuer.yaml
+fi
+
 if [ -f /home/ubuntu/k8s/ingress.yaml ]; then
   echo "[INFO] Application de l'Ingress Traefik..."
   sudo k3s kubectl apply -f /home/ubuntu/k8s/ingress.yaml
