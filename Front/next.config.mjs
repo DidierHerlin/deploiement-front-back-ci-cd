@@ -42,7 +42,7 @@ const nextConfig = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: "default-src 'self' *; script-src 'self' 'unsafe-eval' 'unsafe-inline' blob: *; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' *; img-src 'self' data: blob: *; connect-src 'self' *;"
+            value: "default-src 'self' *; script-src 'self' 'unsafe-eval' 'unsafe-inline' blob: *; script-src-elem 'self' 'unsafe-inline' 'unsafe-eval' blob: *; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline' *; img-src 'self' data: blob: *; connect-src 'self' *;"
           }
         ]
       }

@@ -730,19 +730,38 @@ export function resolveMediaUrl(url: string | null | undefined): string | null {
   if (url.startsWith("blob:") || url.startsWith("data:")) return url
 
   if (url.startsWith("http://") || url.startsWith("https://")) {
-    if (typeof window !== "undefined" && window.location?.hostname && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
-      try {
-        const parsed = new URL(url)
-        if (parsed.pathname.startsWith("/media/")) {
-          return `${window.location.protocol}//${window.location.hostname}:8000${parsed.pathname}`
+    try {
+      const parsed = new URL(url)
+      if (parsed.pathname.startsWith("/media/")) {
+        // En production DuckDNS ou domaine HTTPS, cibler le backend HTTPS sans port 8000
+        if (typeof window !== "undefined" && window.location?.hostname?.includes("duckdns.org")) {
+          return `https://api-gestion-immobilier.duckdns.org${parsed.pathname}`
         }
-      } catch {
-        if (url.includes("localhost:8000") || url.includes("127.0.0.1:8000")) {
-          return url.replace(/localhost:8000|127\.0\.0\.1:8000/, `${window.location.hostname}:8000`)
+        if (typeof window !== "undefined" && (window.location?.hostname === "localhost" || window.location?.hostname === "127.0.0.1")) {
+          return `http://localhost:8000${parsed.pathname}`
         }
+        if (typeof window !== "undefined" && window.location?.protocol === "http:") {
+          return `http://${window.location.hostname}:8000${parsed.pathname}`
+        }
+        if (typeof window !== "undefined" && window.location?.protocol === "https:") {
+          return `https://${window.location.hostname}${parsed.pathname}`
+        }
+      }
+    } catch {
+      if (url.includes("localhost:8000") || url.includes("127.0.0.1:8000")) {
+        if (typeof window !== "undefined" && window.location?.hostname?.includes("duckdns.org")) {
+          return url.replace(/https?:\/\/[^/]+:8000/, "https://api-gestion-immobilier.duckdns.org")
+        }
+        return url.replace(/localhost:8000|127\.0\.0\.1:8000/, `${window.location.hostname}:8000`)
       }
     }
     return url
+  }
+
+  // URL relative (ex: /media/biens/... ou media/...)
+  if (typeof window !== "undefined" && window.location?.hostname?.includes("duckdns.org")) {
+    const cleanPath = url.startsWith("/") ? url : `/${url}`
+    return `https://api-gestion-immobilier.duckdns.org${cleanPath}`
   }
 
   const base = getApiUrl().replace(/\/api\/?$/, "")
