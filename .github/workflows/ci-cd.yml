@@ -601,6 +601,27 @@ jobs:
           envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, AWS_EC2_IP, ENABLE_HPA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL
           script: bash /home/ubuntu/k8s/deploy-backend.sh
 
+      - name: Update DuckDNS record (gestion-immobilier.duckdns.org)
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
+          DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
+        with:
+          host: ${{ steps.resolve_ip.outputs.ec2_ip }}
+          username: ubuntu
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          envs: DUCKDNS_TOKEN,DUCKDNS_DOMAIN
+          script: |
+            TOKEN="${DUCKDNS_TOKEN:-81f07ec1-3677-4123-b622-4a9a7204ad81}"
+            DOMAIN="${DUCKDNS_DOMAIN:-gestion-immobilier}"
+            PUBLIC_IP=$(curl -s --max-time 10 https://api.ipify.org)
+            RESPONSE=$(curl -s --max-time 10 "https://www.duckdns.org/update?domains=${DOMAIN}&token=${TOKEN}&ip=${PUBLIC_IP}")
+            if [ "$RESPONSE" = "OK" ]; then
+              echo "[OK] DuckDNS mis à jour : ${DOMAIN}.duckdns.org → ${PUBLIC_IP}"
+            else
+              echo "[WARN] Réponse DuckDNS inattendue : $RESPONSE"
+            fi
+
   # ═══════════════════════════════════════════════════════════════════════════
   # 4. BRANCHE FRONTEND (100% Indépendante, après initialisation de l'IaC)
   # ═══════════════════════════════════════════════════════════════════════════
@@ -722,3 +743,24 @@ jobs:
           key: ${{ secrets.AWS_EC2_SSH_KEY }}
           envs: DOCKER_IMAGE
           script: bash /home/ubuntu/k8s/deploy-frontend.sh
+
+      - name: Update DuckDNS record (gestion-immobilier.duckdns.org)
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
+          DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
+        with:
+          host: ${{ steps.resolve_ip.outputs.ec2_ip }}
+          username: ubuntu
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          envs: DUCKDNS_TOKEN,DUCKDNS_DOMAIN
+          script: |
+            TOKEN="${DUCKDNS_TOKEN:-81f07ec1-3677-4123-b622-4a9a7204ad81}"
+            DOMAIN="${DUCKDNS_DOMAIN:-gestion-immobilier}"
+            PUBLIC_IP=$(curl -s --max-time 10 https://api.ipify.org)
+            RESPONSE=$(curl -s --max-time 10 "https://www.duckdns.org/update?domains=${DOMAIN}&token=${TOKEN}&ip=${PUBLIC_IP}")
+            if [ "$RESPONSE" = "OK" ]; then
+              echo "[OK] DuckDNS mis à jour : ${DOMAIN}.duckdns.org → ${PUBLIC_IP}"
+            else
+              echo "[WARN] Réponse DuckDNS inattendue : $RESPONSE"
+            fi

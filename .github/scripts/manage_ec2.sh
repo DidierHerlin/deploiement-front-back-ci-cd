@@ -287,4 +287,22 @@ echo "════════════════════════�
 echo "  Opération réussie : IP = $PUBLIC_IP | ID = $FOUND_ID ($ACTION_STATUS)"
 echo "═══════════════════════════════════════════════════════════════════════════"
 
+# -----------------------------------------------------------------------------
+# 6. Mise à jour DuckDNS (gestion-immobilier.duckdns.org)
+# -----------------------------------------------------------------------------
+DUCKDNS_TOKEN="${DUCKDNS_TOKEN:-81f07ec1-3677-4123-b622-4a9a7204ad81}"
+DUCKDNS_DOMAIN="${DUCKDNS_DOMAIN:-gestion-immobilier}"
+
+if [ -n "$DUCKDNS_TOKEN" ] && [ -n "$DUCKDNS_DOMAIN" ]; then
+  echo "[INFO] Mise à jour de DuckDNS → ${DUCKDNS_DOMAIN}.duckdns.org = ${PUBLIC_IP}"
+  DUCK_RESP=$(curl -s --max-time 10 \
+    "https://www.duckdns.org/update?domains=${DUCKDNS_DOMAIN}&token=${DUCKDNS_TOKEN}&ip=${PUBLIC_IP}" \
+    || echo "ERROR")
+  if [ "$DUCK_RESP" = "OK" ]; then
+    echo "[OK] DuckDNS mis à jour avec succès : ${DUCKDNS_DOMAIN}.duckdns.org → ${PUBLIC_IP}"
+  else
+    echo "[WARN] Réponse DuckDNS inattendue : $DUCK_RESP (non bloquant)"
+  fi
+fi
+
 write_outputs "$PUBLIC_IP" "$FOUND_ID" "$ACTION_STATUS"
