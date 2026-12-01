@@ -186,7 +186,7 @@
 
     <div class="header-container">
         <h1>CONTRAT DE BAIL — USAGE À CONFIRMER</h1>
-        <div class="header-meta">Statut du contrat : <strong>{{ contrat.get_statut_display|default:"Actif" }}</strong> &bull; Réf. : RG-07</div>
+        <div class="header-meta">Statut du contrat : <strong>{{ contrat.get_statut_display|default:"Actif" }}</strong> &bull; </div>
     </div>
     
     <p class="intro-text">Ce contrat est conclu le <strong>{{ contrat.date_creation|date:"d/m/Y"|default:"29/10/2026" }}</strong> entre les parties soussignées :</p>
@@ -279,7 +279,7 @@
     </table>
 
     <h2>Article 4 — Conditions de paiement</h2>
-    <p>Le preneur s'engage formellement à payer le loyer mensuel de <strong>{{ loyer_format|default:"1 200 000" }} Ar</strong> au bailleur. Le dépôt de garantie, d'un montant de <strong>{{ depot_format|default:"2 400 000" }} Ar</strong> (correspondant exactement à deux mois de loyer selon la référence RG-07 si applicable), a été convenu entre les parties pour garantir la bonne exécution des obligations locatives.</p>
+    <p>Le preneur s'engage formellement à payer le loyer mensuel de <strong>{{ loyer_format|default:"1 200 000" }} Ar</strong> au bailleur. Le dépôt de garantie, d'un montant de <strong>{{ depot_format|default:"2 400 000" }} Ar</strong> , a été convenu entre les parties pour garantir la bonne exécution des obligations locatives.</p>
     <p>Le statut actuel de ce contrat est : <strong>{{ contrat.get_statut_display|default:"Actif" }}</strong>.</p>
 
     <h2>Article 5 — Signatures</h2>
@@ -315,7 +315,7 @@
         <ul class="memo-list">
             <li><strong>Usage des locaux :</strong> Confirmer l'usage effectif (écart entre le titre original « à usage d’habitation » et la désignation « Local commercial »).</li>
             <li><strong>Prise d'effet :</strong> Confirmer que la prise d'effet au 04/10/2026, antérieure à la conclusion au 29/10/2026, est expressément voulue.</li>
-            <li><strong>Précisions matérielles :</strong> Renseigner le type de bien (actuellement vide), préciser l'adresse (« Scama ») et expliciter la référence « RG-07 ».</li>
+            <li><strong>Précisions matérielles :</strong> Renseigner le type de bien (actuellement vide), préciser l'adresse (« Scama »).</li>
             <li><strong>Décisions des parties :</strong> Convenir du jour/mode de paiement du loyer, des charges locatives et du délai de restitution du dépôt de garantie.</li>
         </ul>
     </div>
