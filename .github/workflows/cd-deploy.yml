@@ -157,7 +157,7 @@ jobs:
           overwrite: true
 
       - name: Deploy ${{ inputs.component }} to AWS
-        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262  # v1.0.3
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2  # v1.2.5
         env:
           DB_HOST: ${{ inputs.component == 'backend' && secrets.AWS_RDS_ENDPOINT || '' }}
           DB_PASSWORD: ${{ inputs.component == 'backend' && secrets.DB_PASSWORD || '' }}
@@ -183,7 +183,7 @@ jobs:
 
       - name: Update DuckDNS record (gestion-immobilier.duckdns.org)
         if: inputs.update_duckdns
-        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262  # v1.0.3
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2  # v1.2.5
         env:
           DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
           DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
