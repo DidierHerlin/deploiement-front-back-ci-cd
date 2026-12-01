@@ -1,4 +1,4 @@
-name: Pipeline CI/CD
+name: CI/CD
 
 on:
   push:
@@ -19,7 +19,6 @@ on:
           - backend
           - frontend
 
-# Évite les exécutions concurrentes sur une même branche tout en laissant main se terminer
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -28,11 +27,11 @@ permissions:
   contents: read
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # 1. Détection des modifications pour n'exécuter que les branches concernées
-  # ---------------------------------------------------------------------------
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 0. DÉTECTION DES MODIFICATIONS (Change Detection / Path Filtering)
+  # ═══════════════════════════════════════════════════════════════════════════
   detect-changes:
-    name: Détection des changements
+    name: Detect Changes
     runs-on: ubuntu-latest
     outputs:
       backend_py: ${{ steps.resolve.outputs.backend_py }}
@@ -43,12 +42,12 @@ jobs:
       frontend_deploy: ${{ steps.resolve.outputs.frontend_deploy }}
       infra: ${{ steps.resolve.outputs.infra }}
     steps:
-      - name: Récupération du dépôt
+      - name: Checkout code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Analyse des fichiers modifiés
+      - name: Filter changed paths
         uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -81,98 +80,97 @@ jobs:
               - '.github/workflows/terraform-infra.yml'
               - '.github/scripts/manage_ec2.sh'
 
-      - name: Détermination des jobs à exécuter
+      - name: Resolve targets
         id: resolve
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_COMPONENT: ${{ inputs.component }}
-          GITHUB_REF_FULL: ${{ github.ref }}
-          BASE_REF: ${{ github.base_ref }}
-          FILTER_BACKEND_PY: ${{ steps.filter.outputs.backend_py }}
-          FILTER_BACKEND_DOCKER: ${{ steps.filter.outputs.backend_docker }}
-          FILTER_BACKEND_K8S: ${{ steps.filter.outputs.backend_k8s }}
-          FILTER_FRONTEND_CODE: ${{ steps.filter.outputs.frontend_code }}
-          FILTER_FRONTEND_K8S: ${{ steps.filter.outputs.frontend_k8s }}
-          FILTER_INFRA: ${{ steps.filter.outputs.infra }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            backend_py=true
-            backend_docker=true
-            backend_deploy=true
-            frontend_code=true
-            frontend_deploy=true
-            infra=true
-            django_test_targets=""
-
-            if [ "$INPUT_COMPONENT" = "backend" ]; then
-              frontend_code=false
-              frontend_deploy=false
-            elif [ "$INPUT_COMPONENT" = "frontend" ]; then
-              backend_py=false
-              backend_docker=false
-              backend_deploy=false
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.component }}" = "backend" ]; then
+              echo "backend_py=true" >> "$GITHUB_OUTPUT"
+              echo "backend_docker=true" >> "$GITHUB_OUTPUT"
+              echo "backend_deploy=true" >> "$GITHUB_OUTPUT"
+              echo "frontend_code=false" >> "$GITHUB_OUTPUT"
+              echo "frontend_deploy=false" >> "$GITHUB_OUTPUT"
+              echo "infra=true" >> "$GITHUB_OUTPUT"
+            elif [ "${{ inputs.component }}" = "frontend" ]; then
+              echo "backend_py=false" >> "$GITHUB_OUTPUT"
+              echo "backend_docker=false" >> "$GITHUB_OUTPUT"
+              echo "backend_deploy=false" >> "$GITHUB_OUTPUT"
+              echo "frontend_code=true" >> "$GITHUB_OUTPUT"
+              echo "frontend_deploy=true" >> "$GITHUB_OUTPUT"
+              echo "infra=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "backend_py=true" >> "$GITHUB_OUTPUT"
+              echo "backend_docker=true" >> "$GITHUB_OUTPUT"
+              echo "backend_deploy=true" >> "$GITHUB_OUTPUT"
+              echo "frontend_code=true" >> "$GITHUB_OUTPUT"
+              echo "frontend_deploy=true" >> "$GITHUB_OUTPUT"
+              echo "infra=true" >> "$GITHUB_OUTPUT"
             fi
+            echo "django_test_targets=" >> "$GITHUB_OUTPUT"
           else
-            backend_py="$FILTER_BACKEND_PY"
-            backend_docker="$FILTER_BACKEND_DOCKER"
-            frontend_code="$FILTER_FRONTEND_CODE"
-            infra="$FILTER_INFRA"
+            B_PY="${{ steps.filter.outputs.backend_py }}"
+            B_DOCKER="${{ steps.filter.outputs.backend_docker }}"
+            B_K8S="${{ steps.filter.outputs.backend_k8s }}"
+            F_CODE="${{ steps.filter.outputs.frontend_code }}"
+            F_K8S="${{ steps.filter.outputs.frontend_k8s }}"
+            INFRA="${{ steps.filter.outputs.infra }}"
 
-            if [ "$FILTER_BACKEND_DOCKER" = "true" ] || [ "$FILTER_BACKEND_K8S" = "true" ]; then
-              backend_deploy=true
+            echo "backend_py=${B_PY}" >> "$GITHUB_OUTPUT"
+            echo "backend_docker=${B_DOCKER}" >> "$GITHUB_OUTPUT"
+            echo "infra=${INFRA}" >> "$GITHUB_OUTPUT"
+
+            if [ "$B_DOCKER" = "true" ] || [ "$B_K8S" = "true" ]; then
+              echo "backend_deploy=true" >> "$GITHUB_OUTPUT"
             else
-              backend_deploy=false
+              echo "backend_deploy=false" >> "$GITHUB_OUTPUT"
             fi
 
-            if [ "$FILTER_FRONTEND_CODE" = "true" ] || [ "$FILTER_FRONTEND_K8S" = "true" ]; then
-              frontend_deploy=true
+            echo "frontend_code=${F_CODE}" >> "$GITHUB_OUTPUT"
+
+            if [ "$F_CODE" = "true" ] || [ "$F_K8S" = "true" ]; then
+              echo "frontend_deploy=true" >> "$GITHUB_OUTPUT"
             else
-              frontend_deploy=false
+              echo "frontend_deploy=false" >> "$GITHUB_OUTPUT"
             fi
 
-            # Sur main on lance toute la suite Django ; sur PR/branche, on cible si seuls des modules secondaires changent
-            django_test_targets=""
-            if [ "$GITHUB_REF_FULL" != "refs/heads/main" ]; then
-              if [ "$EVENT_NAME" = "pull_request" ]; then
-                changed_files=$(git diff --name-only "origin/${BASE_REF}...HEAD" -- Back-end/ 2>/dev/null || true)
+            # Détermination ciblée des tests Django
+            if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+              echo "django_test_targets=" >> "$GITHUB_OUTPUT"
+            else
+              if [ "${{ github.event_name }}" = "pull_request" ]; then
+                CHANGED_FILES=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- Back-end/ 2>/dev/null || true)
               else
-                changed_files=$(git diff --name-only HEAD~1 HEAD -- Back-end/ 2>/dev/null || true)
+                CHANGED_FILES=$(git diff --name-only HEAD~1 HEAD -- Back-end/ 2>/dev/null || true)
+              fi
+              CRITICAL_TOUCHED=false
+              if echo "$CHANGED_FILES" | grep -qE "requirements\.txt|requirements\.in|requirements-test\.txt|pytest\.ini|\.coveragerc|settings\.py|manage\.py|test_runner\.py|utilisateur/|contrats/|paiement/|bien/"; then
+                CRITICAL_TOUCHED=true
               fi
 
-              critical_touched=false
-              if echo "$changed_files" | grep -qE "requirements\.txt|requirements\.in|requirements-test\.txt|pytest\.ini|\.coveragerc|settings\.py|manage\.py|test_runner\.py|utilisateur/|contrats/|paiement/|bien/"; then
-                critical_touched=true
-              fi
-
-              if [ "$critical_touched" != "true" ] && [ -n "$changed_files" ]; then
-                targets=()
-                for app in Status Transaction TypeBien notifications reservation; do
-                  if echo "$changed_files" | grep -qE "Back-end/configuration/${app}/"; then
-                    targets+=("$app")
+              if [ "$CRITICAL_TOUCHED" = "true" ] || [ -z "$CHANGED_FILES" ]; then
+                echo "django_test_targets=" >> "$GITHUB_OUTPUT"
+              else
+                TARGETS=()
+                for APP in Status Transaction TypeBien notifications reservation; do
+                  if echo "$CHANGED_FILES" | grep -qE "Back-end/configuration/${APP}/"; then
+                    TARGETS+=("$APP")
                   fi
                 done
-                if [ ${#targets[@]} -gt 0 ]; then
-                  django_test_targets="${targets[*]}"
+
+                if [ ${#TARGETS[@]} -gt 0 ]; then
+                  echo "django_test_targets=${TARGETS[*]}" >> "$GITHUB_OUTPUT"
+                else
+                  echo "django_test_targets=" >> "$GITHUB_OUTPUT"
                 fi
               fi
             fi
           fi
 
-          {
-            echo "backend_py=${backend_py}"
-            echo "backend_docker=${backend_docker}"
-            echo "backend_deploy=${backend_deploy}"
-            echo "frontend_code=${frontend_code}"
-            echo "frontend_deploy=${frontend_deploy}"
-            echo "infra=${infra}"
-            echo "django_test_targets=${django_test_targets}"
-          } >> "$GITHUB_OUTPUT"
-
-  # ---------------------------------------------------------------------------
-  # 2. Analyse de sécurité du code source et des dépendances (Trivy)
-  # ---------------------------------------------------------------------------
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 1. ANALYSE DE SÉCURITÉ TRIVY (Code Source & Dépendances)
+  # ═══════════════════════════════════════════════════════════════════════════
   security-trivy:
-    name: Analyse de sécurité Trivy
+    name: Security Scan (Trivy)
     needs: detect-changes
     if: needs.detect-changes.outputs.backend_py == 'true' || needs.detect-changes.outputs.frontend_code == 'true' || needs.detect-changes.outputs.infra == 'true'
     runs-on: ubuntu-latest
@@ -181,10 +179,10 @@ jobs:
       security-events: write
 
     steps:
-      - name: Récupération du code source
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Analyse des vulnérabilités, secrets et configurations (tableau)
+      - name: Run Trivy vulnerability scanner (Source Code & Dependencies)
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
         with:
           scan-type: 'fs'
@@ -194,10 +192,9 @@ jobs:
           output: 'trivy-report.txt'
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
-          # Audit non bloquant par défaut ; passer à '1' pour bloquer sur vulnérabilités critiques ou élevées
-          exit-code: '0'
+          exit-code: '0'  # Non-bloquant par défaut (audit continu). Passer à '1' pour bloquer sur vulnérabilités/secrets critiques.
 
-      - name: Analyse de sécurité au format SARIF
+      - name: Run Trivy scanner (SARIF output for GitHub Security tab)
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
         if: always()
         with:
@@ -210,29 +207,27 @@ jobs:
           ignore-unfixed: true
           exit-code: '0'
 
-      - name: Publication du rapport SARIF dans GitHub Security
+      - name: Upload SARIF report to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v3
         if: always()
         continue-on-error: true
         with:
           sarif_file: 'trivy-results.sarif'
 
-      - name: Ajout du résumé Trivy au bilan du workflow
+      - name: Publish Trivy Summary to GitHub Actions
         if: always()
         run: |
-          {
-            echo "## Rapport de sécurité Trivy (code source et dépendances)"
-            echo ""
-            if [ -s trivy-report.txt ]; then
-              echo '```'
-              cat trivy-report.txt
-              echo '```'
-            else
-              echo "Aucune vulnérabilité critique ou élevée détectée dans le code source et les dépendances."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "##  Rapport de Sécurité Trivy (Code Source & Dépendances)" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          if [ -s trivy-report.txt ]; then
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            cat trivy-report.txt >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+          else
+            echo " **Aucune vulnérabilité critique ou élevée détectée dans le code source et les dépendances.**" >> $GITHUB_STEP_SUMMARY
+          fi
 
-      - name: Archivage des rapports de sécurité Trivy
+      - name: Upload Trivy Report Artifact
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -242,11 +237,11 @@ jobs:
             trivy-results.sarif
           retention-days: 7
 
-  # ---------------------------------------------------------------------------
-  # 3. Provisionnement de l'infrastructure AWS (Terraform)
-  # ---------------------------------------------------------------------------
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 2. GESTION DE L'INFRASTRUCTURE TERRAFORM (IaC - Infrastructure as Code)
+  # ═══════════════════════════════════════════════════════════════════════════
   iac:
-    name: Provisionnement de l'infrastructure (Terraform)
+    name: "Infrastructure as Code"
     uses: ./.github/workflows/terraform-infra.yml
     needs: [detect-changes, security-trivy]
     if: always() && !cancelled() && (needs.security-trivy.result == 'success' || needs.security-trivy.result == 'skipped') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && (needs.detect-changes.outputs.backend_deploy == 'true' || needs.detect-changes.outputs.frontend_deploy == 'true' || needs.detect-changes.outputs.infra == 'true')
@@ -261,11 +256,11 @@ jobs:
       STATIC_IP: ${{ secrets.AWS_EC2_IP }}
       AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
 
-  # ---------------------------------------------------------------------------
-  # 4. Branche Backend : tests unitaires, tests API, SonarQube, Docker et K3s
-  # ---------------------------------------------------------------------------
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 3. BRANCHE BACKEND (Tests, Qualité, Conteneurisation & Déploiement)
+  # ═══════════════════════════════════════════════════════════════════════════
   backend-tests:
-    name: Tests unitaires et d'intégration Backend
+    name: Backend Tests
     needs: [detect-changes, security-trivy]
     if: always() && !cancelled() && (needs.security-trivy.result == 'success' || needs.security-trivy.result == 'skipped') && needs.detect-changes.outputs.backend_py == 'true'
     runs-on: ubuntu-latest
@@ -303,10 +298,10 @@ jobs:
         working-directory: ./Back-end/configuration
 
     steps:
-      - name: Récupération du code source
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Configuration de Python 3.11
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -315,16 +310,16 @@ jobs:
             ./Back-end/configuration/requirements.txt
             ./Back-end/configuration/requirements-test.txt
 
-      - name: Installation des dépendances Python
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -r requirements-test.txt
 
-      - name: Vérification de la configuration Django
+      - name: Check Django configuration
         run: python manage.py check
 
-      - name: Exécution de Pytest et génération de la couverture
+      - name: Run Pytest and generate coverage
         env:
           TARGETS: ${{ needs.detect-changes.outputs.django_test_targets }}
         run: |
@@ -335,15 +330,18 @@ jobs:
           fi
           test -f coverage.xml || (echo "ERREUR: coverage.xml non genere" && exit 1)
 
-      - name: Archivage du rapport de couverture
+      - name: Upload coverage report
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
           path: Back-end/configuration/coverage.xml
           retention-days: 1
 
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 3b. TESTS D'API AUTOMATISÉS (Newman / Postman) - Exécutés après Backend Tests
+  # ═══════════════════════════════════════════════════════════════════════════
   backend-api-tests:
-    name: Tests fonctionnels de l'API (Newman)
+    name: Backend API Tests
     needs: [detect-changes, backend-tests]
     if: needs.backend-tests.result == 'success'
     runs-on: ubuntu-latest
@@ -381,10 +379,10 @@ jobs:
         working-directory: ./Back-end/configuration
 
     steps:
-      - name: Récupération du code source
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Configuration de Python 3.11
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -393,53 +391,50 @@ jobs:
             ./Back-end/configuration/requirements.txt
             ./Back-end/configuration/requirements-test.txt
 
-      - name: Installation des dépendances Python
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -r requirements-test.txt
 
-      - name: Configuration de Node.js 20
+      - name: Setup Node.js for Newman
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Installation de Newman et du rapporteur HTML
+      - name: Install Newman & Reporters
         run: npm install -g newman newman-reporter-htmlextra
 
-      - name: Démarrage de l'API Django et exécution des tests Newman
+      - name: Start Django server and run Newman API Tests
         run: |
           python manage.py migrate
           python manage.py seed_api_test_data
           python manage.py runserver 127.0.0.1:8000 &
-
-          echo "Attente de la disponibilité de l'API..."
+          echo "Attente de la disponibilite de l'API..."
           API_READY=false
           for i in {1..20}; do
             if curl -sf "http://127.0.0.1:8000/api/health/" | grep -q "ok"; then
-              echo "[OK] API locale opérationnelle (tentative $i/20) !"
+              echo "[OK] API locale operationnelle (tentative $i/20) !"
               API_READY=true
               break
             fi
             sleep 1
           done
-
           if [ "$API_READY" != "true" ]; then
             echo "[ERREUR] L'API locale n'a pas répondu après 20 tentatives sur /api/health/."
             exit 1
           fi
-
           newman run ../../tests/postman/api_smoke_tests.json \
             --env-var "base_url=http://127.0.0.1:8000" \
             --reporters cli,htmlextra,json \
             --reporter-htmlextra-export newman-report.html \
             --reporter-json-export newman-run.json
 
-      - name: Génération du résumé des tests API
+      - name:  API Test Summary 
         if: always()
         run: python ../../.github/scripts/generate_newman_summary.py newman-run.json
 
-      - name: Archivage des rapports Newman
+      - name: Upload Newman API report
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -450,32 +445,32 @@ jobs:
           retention-days: 7
 
   backend-quality:
-    name: Analyse qualité SonarQube
+    name: SonarQube Quality Gate
     needs: [detect-changes, backend-tests]
     if: needs.detect-changes.outputs.backend_py == 'true'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Récupération complète du dépôt
+      - name: Checkout code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Restauration du cache SonarQube
+      - name: Cache SonarQube
         uses: actions/cache@v4
         with:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar-${{ hashFiles('Back-end/configuration/requirements.txt', 'Back-end/configuration/requirements-test.txt') }}
           restore-keys: ${{ runner.os }}-sonar-
 
-      - name: Téléchargement du rapport de couverture
+      - name: Download coverage report
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           name: coverage-report
           path: Back-end/configuration/
 
-      - name: Exécution de l'analyse SonarQube
+      - name: Run SonarQube analysis
         uses: SonarSource/sonarqube-scan-action@v5
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -486,8 +481,11 @@ jobs:
             -Dsonar.scm.revision=${{ github.sha }}
             -Dsonar.python.version=3.11
 
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 3c. BUILD, SCAN & PUBLISH IMAGE DOCKER BACKEND
+  # ═══════════════════════════════════════════════════════════════════════════
   backend-docker:
-    name: Image Docker Backend (build, scan et publication)
+    name: Backend Build, Scan & Publish
     uses: ./.github/workflows/docker-build-scan-push.yml
     needs: [detect-changes, backend-tests, backend-api-tests, backend-quality]
     if: always() && !cancelled() && needs.detect-changes.outputs.backend_docker == 'true' && (needs.backend-tests.result == 'success' || needs.backend-tests.result == 'skipped') && (needs.backend-api-tests.result == 'success' || needs.backend-api-tests.result == 'skipped') && (needs.backend-quality.result == 'success' || needs.backend-quality.result == 'skipped')
@@ -506,7 +504,7 @@ jobs:
     secrets: inherit
 
   deploy-backend:
-    name: Déploiement du Backend sur AWS
+    name: Deploy Backend
     needs: [detect-changes, backend-tests, backend-api-tests, backend-quality, backend-docker, iac]
     if: always() && !cancelled() && needs.detect-changes.outputs.backend_deploy == 'true' && (needs.backend-tests.result == 'success' || needs.backend-tests.result == 'skipped') && (needs.backend-api-tests.result == 'success' || needs.backend-api-tests.result == 'skipped') && (needs.backend-quality.result == 'success' || needs.backend-quality.result == 'skipped') && (needs.backend-docker.result == 'success' || needs.backend-docker.result == 'skipped') && needs.iac.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     concurrency:
@@ -515,10 +513,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Récupération du code source
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Résolution de l'adresse IP du serveur EC2
+      - name: Resolve EC2 IP address
         id: resolve_ip
         env:
           IAC_IP: ${{ needs.iac.outputs.ec2_ip }}
@@ -528,9 +526,16 @@ jobs:
           AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
           STATIC_IP: ${{ secrets.AWS_EC2_IP }}
           PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
-        run: bash .github/scripts/resolve_ip.sh
+        run: |
+          if [ -n "$IAC_IP" ]; then
+            echo "Utilisation de l'IP fournie par le job IaC : $IAC_IP"
+            echo "ec2_ip=$IAC_IP" >> "$GITHUB_OUTPUT"
+          else
+            echo "IP non fournie par l'IaC, exécution du script de résolution..."
+            bash .github/scripts/resolve_ip.sh
+          fi
 
-      - name: Transfert des manifestes Kubernetes vers EC2
+      - name: Copy Kubernetes manifests to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
@@ -541,7 +546,7 @@ jobs:
           strip_components: 1
           overwrite: true
 
-      - name: Déploiement du Backend sur K3s
+      - name: Deploy backend to AWS
         uses: appleboy/ssh-action@v1.0.3
         env:
           DB_HOST: ${{ secrets.AWS_RDS_ENDPOINT }}
@@ -555,16 +560,15 @@ jobs:
           DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/immobilier-drf:${{ needs.backend-docker.result == 'success' && github.sha || 'latest' }}
           EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
           EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
-          BACKEND_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL || vars.BACKEND_PUBLIC_URL || 'https://api-gestion-immobilier.duckdns.org' }}
-          FRONTEND_URL: ${{ secrets.FRONTEND_URL || vars.FRONTEND_URL || 'https://gestion-immobilier.duckdns.org' }}
+          BACKEND_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL || 'https://api-gestion-immobilier.duckdns.org' }}
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
           username: ubuntu
           key: ${{ secrets.AWS_EC2_SSH_KEY }}
-          envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, AWS_EC2_IP, ENABLE_HPA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL, FRONTEND_URL
+          envs: DB_HOST, DB_PASSWORD, SECRET_KEY, DB_NAME, DB_USER, DB_PORT, AWS_EC2_IP, ENABLE_HPA, DOCKER_IMAGE, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, BACKEND_PUBLIC_URL
           script: bash /home/ubuntu/k8s/deploy-backend.sh
 
-      - name: Mise à jour de l'enregistrement DuckDNS
+      - name: Update DuckDNS record (gestion-immobilier.duckdns.org)
         uses: appleboy/ssh-action@v1.0.3
         env:
           DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
@@ -585,11 +589,11 @@ jobs:
               echo "[WARN] Réponse DuckDNS inattendue : $RESPONSE"
             fi
 
-  # ---------------------------------------------------------------------------
-  # 5. Branche Frontend : compilation Next.js, image Docker et déploiement K3s
-  # ---------------------------------------------------------------------------
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 4. BRANCHE FRONTEND (100% Indépendante, après initialisation de l'IaC)
+  # ═══════════════════════════════════════════════════════════════════════════
   frontend-build:
-    name: Build et vérification du Frontend
+    name: Frontend Build
     needs: [detect-changes, iac]
     if: always() && needs.detect-changes.outputs.frontend_code == 'true' && (needs.iac.result == 'success' || needs.iac.result == 'skipped')
     runs-on: ubuntu-latest
@@ -599,20 +603,20 @@ jobs:
         working-directory: ./Front
 
     steps:
-      - name: Récupération du code source
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Activation de pnpm
+      - name: Enable pnpm via Corepack
         run: corepack enable pnpm
 
-      - name: Configuration de Node.js 20
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'pnpm'
           cache-dependency-path: './Front/pnpm-lock.yaml'
 
-      - name: Restauration du cache Next.js
+      - name: Cache Next.js
         uses: actions/cache@v4
         with:
           path: ./Front/.next/cache
@@ -620,14 +624,17 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nextjs-${{ hashFiles('./Front/pnpm-lock.yaml') }}-
 
-      - name: Installation des dépendances Frontend
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Compilation de l'application Next.js
+      - name: Build Next.js
         run: pnpm run build
 
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 4b. BUILD, SCAN & PUBLISH IMAGE DOCKER FRONTEND
+  # ═══════════════════════════════════════════════════════════════════════════
   frontend-docker:
-    name: Image Docker Frontend (build, scan et publication)
+    name: Frontend Build, Scan & Publish
     uses: ./.github/workflows/docker-build-scan-push.yml
     needs: [detect-changes, frontend-build, iac]
     if: always() && !cancelled() && needs.detect-changes.outputs.frontend_code == 'true' && (needs.frontend-build.result == 'success' || needs.frontend-build.result == 'skipped') && (needs.iac.result == 'success' || needs.iac.result == 'skipped')
@@ -647,8 +654,11 @@ jobs:
       push: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     secrets: inherit
 
+  # ═══════════════════════════════════════════════════════════════════════════
+  # 4c. DÉPLOIEMENT DU FRONTEND SUR AWS K3S
+  # ═══════════════════════════════════════════════════════════════════════════
   deploy-frontend:
-    name: Déploiement du Frontend sur AWS
+    name: Deploy Frontend
     needs: [detect-changes, frontend-docker, iac, deploy-backend]
     if: always() && !cancelled() && needs.detect-changes.outputs.frontend_deploy == 'true' && (needs.frontend-docker.result == 'success' || needs.frontend-docker.result == 'skipped') && (needs.deploy-backend.result == 'success' || needs.deploy-backend.result == 'skipped') && needs.iac.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     concurrency:
@@ -657,10 +667,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Récupération du code source
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Résolution de l'adresse IP du serveur EC2
+      - name: Resolve EC2 IP address
         id: resolve_ip
         env:
           IAC_IP: ${{ needs.iac.outputs.ec2_ip }}
@@ -670,9 +680,16 @@ jobs:
           AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
           STATIC_IP: ${{ secrets.AWS_EC2_IP }}
           PREV_IP: ${{ needs.iac.outputs.ec2_ip }}
-        run: bash .github/scripts/resolve_ip.sh
+        run: |
+          if [ -n "$IAC_IP" ]; then
+            echo "Utilisation de l'IP fournie par le job IaC : $IAC_IP"
+            echo "ec2_ip=$IAC_IP" >> "$GITHUB_OUTPUT"
+          else
+            echo "IP non fournie par l'IaC, exécution du script de résolution..."
+            bash .github/scripts/resolve_ip.sh
+          fi
 
-      - name: Transfert des manifestes Kubernetes vers EC2
+      - name: Copy Kubernetes manifests to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
@@ -683,7 +700,7 @@ jobs:
           strip_components: 1
           overwrite: true
 
-      - name: Déploiement du Frontend sur K3s
+      - name: Deploy frontend to AWS
         uses: appleboy/ssh-action@v1.0.3
         env:
           DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/login-page-immobilier:${{ needs.frontend-docker.result == 'success' && github.sha || 'latest' }}
@@ -694,7 +711,7 @@ jobs:
           envs: DOCKER_IMAGE
           script: bash /home/ubuntu/k8s/deploy-frontend.sh
 
-      - name: Mise à jour de l'enregistrement DuckDNS
+      - name: Update DuckDNS record (gestion-immobilier.duckdns.org)
         uses: appleboy/ssh-action@v1.0.3
         env:
           DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}

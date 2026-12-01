@@ -18,7 +18,7 @@ from utilisateur.models import Utilisateur
 from contrats.models import Contrat
 from common.mixins import RoleScopedQuerySetMixin
 from common.utils import defer_bien_photos, resolve_optional_user, user_can_access_contrat
-from .utils import generate_quittance_pdf, verify_quittance_download_token   # <-- IMPORTANT
+from .utils import generate_quittance_pdf, verify_quittance_download_token 
 
 logger = logging.getLogger(__name__)
 

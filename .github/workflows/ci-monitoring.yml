@@ -1,4 +1,4 @@
-name: Supervision et monitoring (K3s, Prometheus, Loki, RDS)
+name: CI/CD - Supervision & Monitoring (K3s, Prometheus, Loki, RDS)
 
 on:
   push:
@@ -14,55 +14,51 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "Action à exécuter (deploy ou rollback)"
+        description: 'Action à exécuter (deploy ou rollback)'
         required: true
-        default: "deploy"
+        default: 'deploy'
         type: choice
         options:
           - deploy
           - rollback
       rollback_ref:
-        description: "Référence Git utilisée pour le rollback (ex: HEAD~1 ou SHA)"
+        description: 'Référence Git pour le rollback (si action=rollback, ex: HEAD~1 ou SHA)'
         required: false
-        default: "HEAD~1"
+        default: 'HEAD~1'
 
 permissions:
   contents: read
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # 1. Contrôle syntaxique des scripts, dashboards Grafana et manifestes K3s
-  # ---------------------------------------------------------------------------
   validate-monitoring:
-    name: Validation des manifestes et tableaux de bord
+    name: Validation des manifestes et dashboards
     runs-on: ubuntu-latest
     steps:
-      - name: Récupération du dépôt
+      - name: Checkout du code
         uses: actions/checkout@v4
         with:
           fetch-depth: 2
 
-      - name: Restauration de la version cible (rollback)
+      - name: Appliquer la référence de rollback si demandée
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'rollback'
-        env:
-          ROLLBACK_REF: ${{ github.event.inputs.rollback_ref }}
         run: |
-          echo "Rollback vers la référence : ${ROLLBACK_REF}"
-          git checkout "$ROLLBACK_REF" -- k8s/monitoring/
+          echo "Rollback vers : ${{ github.event.inputs.rollback_ref }}"
+          git checkout ${{ github.event.inputs.rollback_ref }} -- k8s/monitoring/
 
-      - name: Vérification syntaxique du script de déploiement
-        run: bash -n k8s/monitoring/deploy-monitoring.sh
+      - name: Validation de deploy-monitoring.sh
+        run: |
+          bash -n k8s/monitoring/deploy-monitoring.sh
 
-      - name: Validation des tableaux de bord Grafana (JSON)
+      - name: Validation des dashboards Grafana JSON
         run: |
           for file in k8s/monitoring/dashboards/*.json; do
             jq empty "$file"
           done
 
-      - name: Validation des manifestes Kubernetes (YAML)
+      - name: Validation syntaxique des manifestes Kubernetes YAML
         run: |
           python3 -c "
-          import glob, sys, yaml
+          import yaml, glob, sys
           files = sorted(glob.glob('k8s/monitoring/*.yaml'))
           if not files:
               print('Erreur : Aucun fichier YAML trouvé dans k8s/monitoring/')
@@ -77,11 +73,8 @@ jobs:
                   sys.exit(1)
           "
 
-  # ---------------------------------------------------------------------------
-  # 2. Déploiement de la stack de supervision sur l'instance EC2
-  # ---------------------------------------------------------------------------
   deploy-monitoring:
-    name: Déploiement de la supervision sur AWS EC2
+    name: Déploiement sur AWS EC2
     needs: validate-monitoring
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     concurrency:
@@ -89,18 +82,17 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
-      - name: Récupération du dépôt
+      - name: Checkout du code
         uses: actions/checkout@v4
         with:
           fetch-depth: 2
 
-      - name: Restauration de la version cible (rollback)
+      - name: Appliquer la référence de rollback si demandée
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'rollback'
-        env:
-          ROLLBACK_REF: ${{ github.event.inputs.rollback_ref }}
-        run: git checkout "$ROLLBACK_REF" -- k8s/monitoring/
+        run: |
+          git checkout ${{ github.event.inputs.rollback_ref }} -- k8s/monitoring/
 
-      - name: Résolution de l'adresse IP du serveur EC2
+      - name: Résoudre l'adresse IP cible de l'EC2
         id: resolve_ip
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -110,7 +102,7 @@ jobs:
           STATIC_IP: ${{ secrets.AWS_EC2_IP }}
         run: bash .github/scripts/resolve_ip.sh
 
-      - name: Transfert des fichiers de supervision vers EC2
+      - name: Transférer les fichiers de supervision sur l'EC2
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
@@ -121,7 +113,7 @@ jobs:
           strip_components: 2
           overwrite: true
 
-      - name: Déploiement et vérification de la stack de supervision
+      - name: Déployer et vérifier la supervision
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
