@@ -109,7 +109,6 @@ class Reservation(models.Model):
         return self.telephone
 
     def _pre_remplir_depuis_locataire(self) -> None:
-        """Pré-remplit les champs d'identification si un locataire est associé."""
         if self.locataire and getattr(self.locataire, "user", None):
             user = self.locataire.user
             if not self.nom:
@@ -122,7 +121,6 @@ class Reservation(models.Model):
                 self.telephone = getattr(user, "telephone", "") or ""
 
     def _valider_champs_demandeur(self) -> None:
-        """Valide que les champs de contact sont obligatoirement renseignés pour un visiteur."""
         if not self.locataire_id and not self.locataire:
             errors = {}
             if not self.nom or not self.nom.strip():

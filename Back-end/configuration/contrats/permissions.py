@@ -9,7 +9,6 @@ ROLES_GESTION_CONTRAT = ROLES_GESTION
 class ContratPermission(EstGestionnaireOuLectureSeule):
     @staticmethod
     def _peut_ecrire(request: Request) -> bool:
-        """Lecture autorisée à tous ; écriture réservée à ADMIN/AGENT."""
         if request.method in permissions.SAFE_METHODS:
             return True
         return bool(request.user and request.user.is_authenticated and request.user.role in ROLES_GESTION_CONTRAT)

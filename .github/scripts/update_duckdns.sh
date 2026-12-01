@@ -1,8 +1,3 @@
-#!/bin/bash
-# ═══════════════════════════════════════════════════════════════════════════════
-#  update_duckdns.sh — Mise à jour automatique du DNS DuckDNS
-#  Domaine : gestion-immobilier.duckdns.org
-# ═══════════════════════════════════════════════════════════════════════════════
 set -e
 
 DOMAIN="${DUCKDNS_DOMAIN:-gestion-immobilier}"

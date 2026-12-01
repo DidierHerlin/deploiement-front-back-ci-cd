@@ -2,10 +2,6 @@ from rest_framework import serializers
 
 
 class BaseReferentielSerializer(serializers.ModelSerializer):
-    """
-    Sérialiseur de base pour les modèles référentiels simples (Status, Transaction, TypeBien).
-    Mutualise la validation d'unicité insensible à la casse et la vérification de longueur minimale.
-    """
     name_field: str = ""
     label_field: str = "Ce champ"
     error_exists_message: str = "Cette entrée existe déjà."

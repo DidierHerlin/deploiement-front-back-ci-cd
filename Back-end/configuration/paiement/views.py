@@ -333,13 +333,6 @@ class DemandePaiementPagination(PageNumberPagination):
 
 
 class DemandePaiementViewSet(viewsets.ModelViewSet):
-    """
-    CRUD et actions pour les demandes de paiement soumises par les locataires.
-    Accès sécurisé :
-    - Locataire : consultation et création de ses propres demandes, annulation
-    - Agent / Admin : consultation globale, validation, refus
-    - Propriétaire : consultation des demandes associées à ses biens
-    """
     queryset = DemandePaiement.objects.select_related(
         "locataire__user",
         "facture__contrat__bien",

@@ -8,7 +8,6 @@ from .models import Bien
 @admin.register(Bien)
 class BienAdmin(admin.ModelAdmin):
 
-    # Textes d'aide affichés sous chaque champ du formulaire d'admin.
     HELP_TEXTS = {
         "mode_transaction": "Choisissez LOCATION pour un bien à louer, VENTE pour un bien à vendre.",
         "loyer_mensuel": "Obligatoire pour une location, ignoré pour une vente.",

@@ -2,7 +2,6 @@ from rest_framework import status
 
 
 class BaseReferentielModelTestsMixin:
-    """Tests communs pour les modèles de référentiel."""
     model_class = None
     field_name = ""
 
@@ -16,7 +15,6 @@ class BaseReferentielModelTestsMixin:
 
 
 class BaseReferentielSerializerTestsMixin:
-    """Tests communs pour les sérialiseurs de référentiel."""
     serializer_class = None
     model_class = None
     field_name = ""
@@ -47,7 +45,6 @@ class BaseReferentielSerializerTestsMixin:
 
 
 class BaseReferentielAPITestsMixin:
-    """Tests communs pour les endpoints API de référentiel."""
     model_class = None
     field_name = ""
     url = ""

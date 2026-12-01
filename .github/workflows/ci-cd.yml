@@ -26,10 +26,9 @@ concurrency:
 permissions:
   contents: read
 
+
+#Detecte le changement sur le dépôt 
 jobs:
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 0. DÉTECTION DES MODIFICATIONS (Change Detection / Path Filtering)
-  # ═══════════════════════════════════════════════════════════════════════════
   detect-changes:
     name: Detect Changes
     runs-on: ubuntu-24.04
@@ -191,9 +190,7 @@ jobs:
             fi
           fi
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 1. ANALYSE DE SÉCURITÉ TRIVY (Code Source & Dépendances)
-  # ═══════════════════════════════════════════════════════════════════════════
+#Analyse de sécurtité du dépôt git 
   security-trivy:
     name: Security Scan (Trivy)
     uses: ./.github/workflows/ci-security.yml
@@ -210,9 +207,7 @@ jobs:
       artifact_name: 'trivy-security-report'
       summary_title: 'Rapport de Sécurité Trivy (Code Source & Dépendances)'
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 2. GESTION DE L'INFRASTRUCTURE TERRAFORM (IaC - Infrastructure as Code)
-  # ═══════════════════════════════════════════════════════════════════════════
+#Gestion d'infrastructure as code (IaC) avec Terraform
   iac:
     name: "Infrastructure as Code"
     uses: ./.github/workflows/terraform-infra.yml
@@ -231,9 +226,8 @@ jobs:
       DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
       DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 3. BRANCHE BACKEND (CI, Conteneurisation & Déploiement)
-  # ═══════════════════════════════════════════════════════════════════════════
+
+  # 3. Intégration continue 
   backend-ci:
     name: Backend CI
     uses: ./.github/workflows/ci-backend.yml
@@ -246,7 +240,9 @@ jobs:
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
-
+  
+  
+  #Construction, analyse de sécurité et publication de l'image Docker du backend
   backend-docker:
     name: Backend Build, Scan & Publish
     uses: ./.github/workflows/docker-build-scan-push.yml
@@ -269,6 +265,7 @@ jobs:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
       BACKEND_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL }}
 
+  #Deploiement du backend sur l'instance EC2 avec mise à jour de DuckDNS si nécessaire
   deploy-backend:
     name: Deploy Backend
     uses: ./.github/workflows/cd-deploy.yml
@@ -303,9 +300,7 @@ jobs:
       DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
       DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
 
-  # ═══════════════════════════════════════════════════════════════════════════
-  # 4. BRANCHE FRONTEND (CI, Conteneurisation & Déploiement)
-  # ═══════════════════════════════════════════════════════════════════════════
+  #Intégration continue Frontend
   frontend-ci:
     name: Frontend CI
     uses: ./.github/workflows/ci-frontend.yml
@@ -315,6 +310,7 @@ jobs:
       working_directory: './Front'
       node_version: '20'
 
+#Construction, analyse de sécurité et publication de l'image Docker du frontend
   frontend-docker:
     name: Frontend Build, Scan & Publish
     uses: ./.github/workflows/docker-build-scan-push.yml
@@ -339,6 +335,7 @@ jobs:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
       BACKEND_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL }}
 
+#Deploiement du frontend sur l'instance EC2 
   deploy-frontend:
     name: Deploy Frontend
     uses: ./.github/workflows/cd-deploy.yml

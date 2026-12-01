@@ -152,10 +152,6 @@ class Bien(models.Model):
         return self.statut == self.StatutBien.VENDU
 
     def changer_statut(self, nouveau_statut: str, motif: str = "") -> bool:
-        """
-        Met à jour de manière sécurisée et centralisée le statut du bien.
-        Retourne True si le statut a été modifié, False sinon.
-        """
         if self.statut == nouveau_statut:
             return False
         ancien = self.statut

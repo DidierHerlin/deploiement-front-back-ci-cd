@@ -10,10 +10,8 @@ services:
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     extra_hosts:
-      # Permet au conteneur de joindre la base PostgreSQL locale tournant sur la machine hôte (pgAdmin 4)
       - "host.docker.internal:host-gateway"
     environment:
-      # Base de données PostgreSQL externe (AWS RDS ou PostgreSQL hôte pgAdmin 4)
       DB_NAME: ${DB_NAME:-gestion-immobilier}
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-}
@@ -22,14 +20,12 @@ services:
       DATABASE_URL: ${DATABASE_URL:-}
       CONN_MAX_AGE: ${CONN_MAX_AGE:-600}
 
-      # Django Core
-      SECRET_KEY: ${SECRET_KEY:-django-insecure-cle-par-defaut-pour-le-dev}
-      DEBUG: ${DEBUG:-True}
+      DEBUG: ${DEBUG:-False}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
 
       # CORS & Frontend
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,https://gestion-immobilier.duckdns.org}
-      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,https://gestion-immobilier.duckdns.org}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://gestion-immobilier.duckdns.org}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-https://gestion-immobilier.duckdns.org}
       FRONTEND_URL: ${FRONTEND_URL:-https://gestion-immobilier.duckdns.org}
       CORS_PREFLIGHT_MAX_AGE: ${CORS_PREFLIGHT_MAX_AGE:-86400}
 
