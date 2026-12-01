@@ -37,6 +37,10 @@ sudo k3s kubectl apply -f /home/ubuntu/k8s/namespace.yaml
 echo "[INFO] Application des secrets Kubernetes..."
 which envsubst &>/dev/null || (sudo apt-get update -y && sudo apt-get install -y gettext-base)
 set +x
+BACKEND_PUBLIC_URL=$(printf '%s' "${BACKEND_PUBLIC_URL:-}" | tr -d "\047\"[:space:]" | sed -E 's|/+$||')
+FRONTEND_URL=$(printf '%s' "${FRONTEND_URL:-}" | tr -d "\047\"[:space:]" | sed -E 's|/+$||')
+export BACKEND_PUBLIC_URL="${BACKEND_PUBLIC_URL:-https://api-gestion-immobilier.duckdns.org}"
+export FRONTEND_URL="${FRONTEND_URL:-https://gestion-immobilier.duckdns.org}"
 envsubst < /home/ubuntu/k8s/k3s-secret.yaml | sudo k3s kubectl apply -f -
 set -x
 
@@ -44,6 +48,7 @@ set -x
 echo "[INFO] Application du manifeste k8s backend..."
 sed -i "s|image: .*/immobilier-drf:.*|image: $DOCKER_IMAGE|g" /home/ubuntu/k8s/backend.yaml
 sudo k3s kubectl apply -f /home/ubuntu/k8s/backend.yaml
+sudo k3s kubectl rollout restart deployment/backend -n immobilier
 
 # 5. Attente du démarrage (timeout 3 min)
 echo "[INFO] Attente du demarrage (timeout 3 min)..."
@@ -51,12 +56,12 @@ sudo k3s kubectl rollout status deployment/backend -n immobilier --timeout=180s 
   && echo "[OK] Backend deploye avec succes !" \
   || (echo "[ERROR] ERREUR deploiement backend !" && sudo k3s kubectl describe pod -n immobilier -l app=backend && sudo k3s kubectl logs -n immobilier -l app=backend --tail=100 && exit 1)
 
-# 5b. Vérification de la transmission de BACKEND_PUBLIC_URL au conteneur (hors logs)
-echo "[INFO] Verification de la variable BACKEND_PUBLIC_URL dans le conteneur..."
-if sudo k3s kubectl exec -n immobilier deployment/backend -c backend -- sh -c '[ -n "$BACKEND_PUBLIC_URL" ]'; then
-  echo "[OK] BACKEND_PUBLIC_URL est bien transmise et active dans le conteneur Django."
+# 5b. Vérification de la transmission des URLs publiques au conteneur (hors logs)
+echo "[INFO] Verification des variables BACKEND_PUBLIC_URL et FRONTEND_URL dans le conteneur..."
+if sudo k3s kubectl exec -n immobilier deployment/backend -c backend -- sh -c '[ -n "$BACKEND_PUBLIC_URL" ] && [ -n "$FRONTEND_URL" ]'; then
+  echo "[OK] BACKEND_PUBLIC_URL et FRONTEND_URL sont bien transmises et actives dans le conteneur Django."
 else
-  echo "[WARN] BACKEND_PUBLIC_URL non detectee dans le conteneur Django."
+  echo "[WARN] BACKEND_PUBLIC_URL ou FRONTEND_URL manquante dans le conteneur Django."
 fi
 
 # 6. Auto-Scaling (HPA) conditionnel

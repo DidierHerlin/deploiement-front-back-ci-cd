@@ -1,51 +1,51 @@
-name: "Docker Build, Scan and Push"
+name: Construction, analyse et publication Docker
 
 on:
   workflow_call:
     inputs:
       context:
-        description: "Chemin du contexte Docker (ex: ./Back-end/configuration)"
+        description: "Chemin du contexte de build Docker (ex: ./Back-end/configuration)"
         required: true
         type: string
       dockerfile:
-        description: "Chemin vers le Dockerfile (ex: ./Back-end/configuration/Dockerfile)"
+        description: "Chemin du Dockerfile (ex: ./Back-end/configuration/Dockerfile)"
         required: true
         type: string
       image_name:
-        description: "Nom de l'image Docker (sans registre ni tag)"
+        description: "Nom de l'image Docker sans registre ni tag"
         required: true
         type: string
       cache_scope:
-        description: "Scope de cache Buildx / GHA (ex: backend ou frontend)"
+        description: "Portée du cache Buildx sur GitHub Actions (ex: backend ou frontend)"
         required: true
         type: string
       sarif_category:
-        description: "Catégorie SARIF pour l'onglet GitHub Security"
+        description: "Catégorie SARIF utilisée dans l'onglet Sécurité de GitHub"
         required: true
         type: string
       artifact_name:
-        description: "Nom de l'artifact contenant les rapports Trivy"
+        description: "Nom de l'artefact regroupant les rapports Trivy"
         required: true
         type: string
       summary_title:
-        description: "Titre affiché dans le résumé d'étape GitHub Actions"
+        description: "Titre affiché dans le résumé d'exécution GitHub Actions"
         required: true
         type: string
       build_args:
-        description: "Arguments de build Docker optionnels (format multiline KEY=VALUE)"
+        description: "Arguments de build Docker optionnels (un par ligne, format CLE=VALEUR)"
         required: false
         type: string
         default: ""
       push:
-        description: "Publier l'image sur Docker Hub après le scan"
+        description: "Active la publication de l'image sur Docker Hub après le scan"
         required: false
         type: boolean
         default: false
       trivy_exit_code:
-        description: "Code de sortie Trivy en cas de vulnérabilités (ex: '0' non-bloquant, '1' bloquant)"
+        description: "Code de sortie Trivy en présence de vulnérabilités ('0' non bloquant, '1' bloquant)"
         required: false
         type: string
-        default: "0"  # Maintenu à '0' par défaut pour non-bloquant, passer à '1' pour bloquer sur vulnérabilités CRITICAL
+        default: "0"
       trivy_severity:
         description: "Niveaux de sévérité analysés par Trivy"
         required: false
@@ -56,7 +56,7 @@ on:
         description: "Nom d'utilisateur Docker Hub"
         required: false
       DOCKERHUB_TOKEN:
-        description: "Token d'accès Docker Hub"
+        description: "Jeton d'accès Docker Hub"
         required: false
       BACKEND_PUBLIC_URL:
         description: "URL publique HTTPS du Backend (optionnel)"
@@ -68,41 +68,42 @@ permissions:
 
 jobs:
   build-scan-push:
-    name: "Build, Scan & Push"
+    name: Build, scan Trivy et publication
     runs-on: ubuntu-latest
     permissions:
       contents: read
       security-events: write
 
     steps:
-      - name: Checkout code
+      - name: Récupération du code source
         uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
+      - name: Initialisation de Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      # Résolution dynamique des build-args (priorité à BACKEND_PUBLIC_URL si présent)
-      - name: Resolve build arguments
+      # Si le secret BACKEND_PUBLIC_URL est renseigné, il remplace la valeur par défaut de NEXT_PUBLIC_API_URL
+      - name: Préparation des arguments de build
         id: resolve_args
         env:
           INPUT_BUILD_ARGS: ${{ inputs.build_args }}
           SECRET_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL }}
         run: |
-          ARGS="$INPUT_BUILD_ARGS"
-          if [ -n "$SECRET_PUBLIC_URL" ] && echo "$ARGS" | grep -q "NEXT_PUBLIC_API_URL="; then
-            CLEAN_URL=$(echo "$SECRET_PUBLIC_URL" | sed -E 's|/+$||; s|/api$||')
-            PUBLIC_API_URL="${CLEAN_URL}/api"
-            echo "[INFO] BACKEND_PUBLIC_URL secret détecté. Utilisation de: $PUBLIC_API_URL"
-            ARGS=$(echo "$ARGS" | sed "s|NEXT_PUBLIC_API_URL=.*|NEXT_PUBLIC_API_URL=${PUBLIC_API_URL}|")
+          args="$INPUT_BUILD_ARGS"
+          sanitized_url=$(printf '%s' "$SECRET_PUBLIC_URL" | tr -d "\047\"[:space:]")
+          if [ -n "$sanitized_url" ] && echo "$args" | grep -q "NEXT_PUBLIC_API_URL="; then
+            clean_url=$(printf '%s' "$sanitized_url" | sed -E 's|/+$||; s|/api$||')
+            public_api_url="${clean_url}/api"
+            echo "[INFO] Secret BACKEND_PUBLIC_URL détecté : utilisation de ${public_api_url}"
+            args=$(echo "$args" | sed "s|NEXT_PUBLIC_API_URL=.*|NEXT_PUBLIC_API_URL=${public_api_url}|")
           fi
           {
             echo "build_args<<EOF"
-            echo "$ARGS"
+            echo "$args"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
-      # 1. Build local unique avec Buildx + cache GHA (chargé dans le démon Docker pour le scan)
-      - name: Build Docker image locally (no push)
+      # Construction unique chargée dans le démon Docker local afin que Trivy puisse l'inspecter avant tout push
+      - name: Construction locale de l'image Docker
         uses: docker/build-push-action@v6
         with:
           context: ${{ inputs.context }}
@@ -113,8 +114,7 @@ jobs:
           cache-from: type=gha,scope=${{ inputs.cache_scope }}
           cache-to: type=gha,mode=max,scope=${{ inputs.cache_scope }}
 
-      # 2. Scan Trivy (format table + SARIF pour GitHub Security)
-      - name: Run Trivy vulnerability scanner on Docker image
+      - name: Analyse de sécurité Trivy sur l'image (tableau)
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
         with:
           image-ref: '${{ inputs.image_name }}:${{ github.sha }}'
@@ -125,7 +125,7 @@ jobs:
           ignore-unfixed: true
           exit-code: ${{ inputs.trivy_exit_code }}
 
-      - name: Run Trivy scanner (SARIF output for GitHub Security tab)
+      - name: Analyse de sécurité Trivy sur l'image (SARIF)
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
         if: always()
         with:
@@ -137,7 +137,7 @@ jobs:
           ignore-unfixed: true
           exit-code: '0'
 
-      - name: Upload SARIF report to GitHub Security tab
+      - name: Publication du rapport SARIF dans GitHub Security
         uses: github/codeql-action/upload-sarif@v3
         if: always()
         continue-on-error: true
@@ -145,20 +145,24 @@ jobs:
           sarif_file: 'trivy-docker-results.sarif'
           category: ${{ inputs.sarif_category }}
 
-      - name: Publish Docker Scan Summary to GitHub Actions
+      - name: Ajout du résumé Trivy au bilan du workflow
         if: always()
+        env:
+          SUMMARY_TITLE: ${{ inputs.summary_title }}
         run: |
-          echo "##  ${{ inputs.summary_title }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          if [ -s trivy-docker-report.txt ]; then
-            echo '```' >> $GITHUB_STEP_SUMMARY
-            cat trivy-docker-report.txt >> $GITHUB_STEP_SUMMARY
-            echo '```' >> $GITHUB_STEP_SUMMARY
-          else
-            echo " **Aucune vulnérabilité critique ou élevée détectée dans l'image Docker.**" >> $GITHUB_STEP_SUMMARY
-          fi
+          {
+            echo "## ${SUMMARY_TITLE}"
+            echo ""
+            if [ -s trivy-docker-report.txt ]; then
+              echo '```'
+              cat trivy-docker-report.txt
+              echo '```'
+            else
+              echo "Aucune vulnérabilité critique ou élevée détectée dans l'image Docker."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload Trivy Docker Report Artifact
+      - name: Archivage des rapports Trivy de l'image
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -168,20 +172,25 @@ jobs:
             trivy-docker-results.sarif
           retention-days: 7
 
-      # 3. Authentification et Push sur Docker Hub si push == true
-      - name: Log in to Docker Hub
+      - name: Connexion à Docker Hub
         if: inputs.push
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Push Docker image to Docker Hub
+      - name: Publication de l'image sur Docker Hub
         if: inputs.push
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_NAME: ${{ inputs.image_name }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          TAG_SHA="${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}:${{ github.sha }}"
-          TAG_LATEST="${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}:latest"
-          docker tag "${{ inputs.image_name }}:${{ github.sha }}" "$TAG_SHA"
-          docker tag "${{ inputs.image_name }}:${{ github.sha }}" "$TAG_LATEST"
-          docker push "$TAG_SHA"
-          docker push "$TAG_LATEST"
+          local_tag="${IMAGE_NAME}:${COMMIT_SHA}"
+          tag_sha="${DOCKERHUB_USERNAME}/${IMAGE_NAME}:${COMMIT_SHA}"
+          tag_latest="${DOCKERHUB_USERNAME}/${IMAGE_NAME}:latest"
+
+          docker tag "$local_tag" "$tag_sha"
+          docker tag "$local_tag" "$tag_latest"
+          docker push "$tag_sha"
+          docker push "$tag_latest"

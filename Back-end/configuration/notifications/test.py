@@ -95,6 +95,49 @@ class NotificationServiceTests(TestCase):
         # Verify frontend link is present
         self.assertTrue(any(f"/contrats/{contrat.id}" in m.body for m in mail.outbox))
 
+    def test_notifier_contrat_cree_never_uses_localhost_and_sanitizes_urls(self):
+        from notifications.services import get_public_backend_url, get_public_frontend_url
+
+        # 1. Localhost ou chaîne vide -> bascule vers l'URL publique de production
+        with self.settings(
+            FRONTEND_URL="http://localhost:3000,http://localhost:3001",
+            BACKEND_PUBLIC_URL="http://localhost:8000",
+        ):
+            self.assertEqual(get_public_frontend_url(), "https://gestion-immobilier.duckdns.org")
+            self.assertEqual(get_public_backend_url(), "https://api-gestion-immobilier.duckdns.org")
+
+            mail.outbox.clear()
+            contrat = Contrat.objects.create(
+                bien=self.bien,
+                locataire=self.loc,
+                type_contrat="LOCATION",
+                loyer=500,
+                depot_garantie=500,
+                date_debut=timezone.now().date(),
+                date_fin=timezone.now().date() + datetime.timedelta(days=365),
+            )
+            NotificationService.notifier_contrat_cree(contrat)
+            self.assertEqual(len(mail.outbox), 2)
+            for msg in mail.outbox:
+                self.assertNotIn("localhost", msg.body)
+                self.assertIn("https://gestion-immobilier.duckdns.org/contrats/", msg.body)
+                self.assertIn("https://api-gestion-immobilier.duckdns.org/api/contrats/", msg.body)
+                html_body = msg.alternatives[0][0]
+                self.assertNotIn("localhost", html_body)
+                self.assertIn('href="https://gestion-immobilier.duckdns.org/contrats/"', html_body)
+
+        # 2. Espaces / apostrophes accidentels dans les secrets -> nettoyés proprement
+        with self.settings(
+            FRONTEND_URL=" https://gestion-immobilier.duckdns.org/ ",
+            BACKEND_PUBLIC_URL=" https://api-gestion-immobilier.duckdns.org' ",
+        ):
+            self.assertEqual(get_public_frontend_url(), "https://gestion-immobilier.duckdns.org")
+            self.assertEqual(get_public_backend_url(), "https://api-gestion-immobilier.duckdns.org")
+
+        # 3. URL publique personnalisée valide -> conservée
+        with self.settings(FRONTEND_URL="http://localhost:3000,https://app.immoconnect.mg/"):
+            self.assertEqual(get_public_frontend_url(), "https://app.immoconnect.mg")
+
     def test_paiement_valide_notification(self):
         contrat = Contrat.objects.create(bien=self.bien, locataire=self.loc, type_contrat="LOCATION", loyer=500, depot_garantie=500, date_debut=timezone.now().date(), date_fin=timezone.now().date() + datetime.timedelta(days=365))
         paiement = Paiement.objects.filter(contrat=contrat).first()

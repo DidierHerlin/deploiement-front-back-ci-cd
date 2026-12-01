@@ -11,10 +11,39 @@ from notifications.models import Notification
 
 logger = logging.getLogger(__name__)
 
+PUBLIC_FRONTEND_FALLBACK_URL = "https://gestion-immobilier.duckdns.org"
+PUBLIC_BACKEND_FALLBACK_URL = "https://api-gestion-immobilier.duckdns.org"
+
+
+def _clean_public_url(url: str) -> str:
+    return str(url or "").strip().strip("'\"").strip().rstrip("/")
+
+
+def _is_local_url(url: str) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return host in ("localhost", "127.0.0.1", "0.0.0.0") or host.endswith(".local")
+
+
+def get_public_frontend_url() -> str:
+    """Retourne l'URL publique du frontend pour les liens d'e-mails (sans jamais utiliser localhost)."""
+    raw_urls = str(
+        getattr(settings, "FRONTEND_URL", "") or os.getenv("FRONTEND_URL", "")
+    ).split(",")
+    for candidate in raw_urls:
+        cleaned = _clean_public_url(candidate)
+        if cleaned and not _is_local_url(cleaned):
+            parsed = urllib.parse.urlparse(cleaned)
+            if parsed.scheme and parsed.netloc:
+                return cleaned
+    return PUBLIC_FRONTEND_FALLBACK_URL
+
+
 def get_public_backend_url(enforce_production=False):
-    raw_url = str(
+    raw_setting = str(
         getattr(settings, "BACKEND_PUBLIC_URL", "") or os.getenv("BACKEND_PUBLIC_URL", "")
     ).strip()
+    raw_url = raw_setting if enforce_production else _clean_public_url(raw_setting)
 
     is_test = "test" in sys.argv or getattr(settings, "IS_TESTING", False)
     is_production = enforce_production or (not getattr(settings, "DEBUG", True) and not is_test)
@@ -27,8 +56,9 @@ def get_public_backend_url(enforce_production=False):
         if is_production:
             logger.error("Le réglage Django BACKEND_PUBLIC_URL est manquant en production.")
             return ""
-        # Valeur par défaut pour l'environnement local de développement / test
-        raw_url = "http://localhost:8000"
+        raw_url = PUBLIC_BACKEND_FALLBACK_URL
+    elif not enforce_production and _is_local_url(raw_url):
+        raw_url = PUBLIC_BACKEND_FALLBACK_URL
 
     parsed = urllib.parse.urlparse(raw_url)
 
@@ -109,7 +139,7 @@ class NotificationService:
             logger.warning(f"Impossible de déterminer BACKEND_PUBLIC_URL ({e}). Utilisation du chemin relatif.")
             raw_backend = ""
 
-        raw_frontend = str(getattr(settings, "FRONTEND_URL", "http://localhost:3000")).split(",")[0].strip().rstrip("/")
+        raw_frontend = get_public_frontend_url()
         
         # Enrichissement automatique pour les paiements / quittances si non déjà fait
         quittance_obj = contexte.get("quittance")
@@ -241,7 +271,12 @@ class NotificationService:
         except Exception:
             backend_url_base = ""
         if not backend_url_base:
-            backend_url_base = str(getattr(settings, "BACKEND_PUBLIC_URL", "https://api-gestion-immobilier.duckdns.org")).rstrip("/")
+            fallback_setting = _clean_public_url(getattr(settings, "BACKEND_PUBLIC_URL", ""))
+            backend_url_base = (
+                fallback_setting
+                if fallback_setting and not _is_local_url(fallback_setting)
+                else PUBLIC_BACKEND_FALLBACK_URL
+            )
 
         token_query = f"?token={download_token}" if download_token else ""
         url_api_telecharger = f"{backend_url_base}/api/contrats/{contrat.id}/telecharger/{token_query}"

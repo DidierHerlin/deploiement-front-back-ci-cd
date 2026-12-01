@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from contrats.models import Contrat
 from utilisateur.models import Locataire
-import os  # Pour la fonction de chemin
+import os  
 
 
 # Fonction pour générer le chemin de stockage du PDF

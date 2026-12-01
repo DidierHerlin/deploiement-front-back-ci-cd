@@ -1,20 +1,20 @@
-name: "Terraform Infrastructure Management"
+name: Gestion de l'infrastructure Terraform
 
 on:
   workflow_call:
     inputs:
       aws_region:
-        description: "Région AWS"
+        description: "Région AWS cible"
         required: false
         type: string
         default: "eu-north-1"
       instance_id:
-        description: "ID de l'instance prioritaire"
+        description: "Identifiant de l'instance EC2 prioritaire"
         required: false
         type: string
         default: ""
       tag_name:
-        description: "Tag Name de l'instance"
+        description: "Valeur du tag Name permettant d'identifier l'instance EC2"
         required: false
         type: string
         default: "gestion-immobilier-devops"
@@ -36,15 +36,15 @@ on:
         description: "Adresse IP publique de l'instance EC2"
         value: ${{ jobs.manage-infrastructure.outputs.ec2_ip }}
       instance_id:
-        description: "ID de l'instance EC2"
+        description: "Identifiant de l'instance EC2"
         value: ${{ jobs.manage-infrastructure.outputs.instance_id }}
       instance_status:
-        description: "Statut (running, started, created_by_terraform)"
+        description: "État de l'instance (running, started ou created_by_terraform)"
         value: ${{ jobs.manage-infrastructure.outputs.instance_status }}
 
 jobs:
   manage-infrastructure:
-    name: "EC2 Terraform"
+    name: Provisionnement EC2 via Terraform
     concurrency:
       group: aws-ec2-deployment
       cancel-in-progress: false
@@ -55,23 +55,24 @@ jobs:
       instance_status: ${{ steps.lifecycle.outputs.instance_status }}
 
     steps:
-      - name: Checkout repository
+      - name: Récupération du dépôt
         uses: actions/checkout@v4
 
-      - name: Setup Terraform
+      - name: Installation de Terraform
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.17.2
           terraform_wrapper: false
 
-      - name: Validate Terraform Syntax & Format
+      - name: Vérification du format et de la syntaxe Terraform
         working-directory: ./terraform
         run: |
           terraform fmt -check
           terraform init -backend=false
           terraform validate
 
-      - name: Resolve, Start or Create EC2 Instance
+      # Préserve l'instance existante (active ou arrêtée) et ne crée l'infrastructure via Terraform qu'en dernier recours
+      - name: Démarrage ou provisionnement de l'instance EC2
         id: lifecycle
         env:
           INPUT_AWS_REGION: ${{ inputs.aws_region }}
