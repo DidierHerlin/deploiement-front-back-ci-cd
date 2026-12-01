@@ -89,8 +89,9 @@ jobs:
           SECRET_PUBLIC_URL: ${{ secrets.BACKEND_PUBLIC_URL }}
         run: |
           ARGS="$INPUT_BUILD_ARGS"
-          if [ -n "$SECRET_PUBLIC_URL" ] && echo "$ARGS" | grep -q "NEXT_PUBLIC_API_URL="; then
-            CLEAN_URL=$(echo "$SECRET_PUBLIC_URL" | sed -E 's|/+$||; s|/api$||')
+          SANITIZED_URL=$(printf '%s' "$SECRET_PUBLIC_URL" | tr -d "\047\"[:space:]")
+          if [ -n "$SANITIZED_URL" ] && echo "$ARGS" | grep -q "NEXT_PUBLIC_API_URL="; then
+            CLEAN_URL=$(printf '%s' "$SANITIZED_URL" | sed -E 's|/+$||; s|/api$||')
             PUBLIC_API_URL="${CLEAN_URL}/api"
             echo "[INFO] BACKEND_PUBLIC_URL secret détecté. Utilisation de: $PUBLIC_API_URL"
             ARGS=$(echo "$ARGS" | sed "s|NEXT_PUBLIC_API_URL=.*|NEXT_PUBLIC_API_URL=${PUBLIC_API_URL}|")

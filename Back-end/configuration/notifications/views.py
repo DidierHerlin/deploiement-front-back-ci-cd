@@ -1,5 +1,3 @@
-# immobilier/views.py (module Notification)
-
 import logging
 
 from rest_framework import status
