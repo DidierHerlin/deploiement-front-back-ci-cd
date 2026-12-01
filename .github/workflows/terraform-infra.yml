@@ -31,6 +31,10 @@ on:
         required: false
       AWS_INSTANCE_ID:
         required: false
+      DUCKDNS_TOKEN:
+        required: false
+      DUCKDNS_DOMAIN:
+        required: false
     outputs:
       ec2_ip:
         description: "Adresse IP publique de l'instance EC2"
@@ -42,13 +46,19 @@ on:
         description: "Statut (running, started, created_by_terraform)"
         value: ${{ jobs.manage-infrastructure.outputs.instance_status }}
 
+permissions:
+  contents: read
+
 jobs:
   manage-infrastructure:
     name: "EC2 Terraform"
     concurrency:
       group: aws-ec2-deployment
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
     outputs:
       ec2_ip: ${{ steps.lifecycle.outputs.ec2_ip }}
       instance_id: ${{ steps.lifecycle.outputs.instance_id }}
@@ -56,10 +66,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd  # v3.1.2
         with:
           terraform_version: 1.17.2
           terraform_wrapper: false
@@ -85,4 +95,6 @@ jobs:
           AWS_EC2_SSH_KEY: ${{ secrets.AWS_EC2_SSH_KEY }}
           AWS_TF_STATE_BUCKET: ${{ secrets.AWS_TF_STATE_BUCKET }}
           STATIC_IP: ${{ secrets.STATIC_IP }}
+          DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
+          DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
         run: bash .github/scripts/manage_ec2.sh

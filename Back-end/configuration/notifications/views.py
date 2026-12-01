@@ -1,4 +1,3 @@
-# immobilier/views.py (module Notification)
 
 import logging
 

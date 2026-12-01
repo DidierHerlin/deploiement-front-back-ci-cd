@@ -1,0 +1,208 @@
+name: "CD - Deploy to AWS K3s"
+
+on:
+  workflow_call:
+    inputs:
+      component:
+        description: "Composant à déployer ('backend' ou 'frontend')"
+        required: true
+        type: string
+      image_name:
+        description: "Nom de l'image Docker Hub sans registre ni tag"
+        required: true
+        type: string
+      image_tag:
+        description: "Tag de l'image Docker à déployer (SHA ou 'latest')"
+        required: false
+        type: string
+        default: "latest"
+      iac_ip:
+        description: "Adresse IP publique EC2 transmise par le job IaC (optionnel)"
+        required: false
+        type: string
+        default: ""
+      aws_region:
+        description: "Région AWS cible"
+        required: false
+        type: string
+        default: "eu-north-1"
+      backend_public_url:
+        description: "URL publique HTTPS de secours du Backend"
+        required: false
+        type: string
+        default: "https://api-gestion-immobilier.duckdns.org"
+      frontend_url:
+        description: "URL publique HTTPS de secours du Frontend"
+        required: false
+        type: string
+        default: "https://gestion-immobilier.duckdns.org"
+      deploy_script:
+        description: "Chemin du script de déploiement sur l'instance EC2"
+        required: true
+        type: string
+      update_duckdns:
+        description: "Mettre à jour l'enregistrement DuckDNS après le déploiement"
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      AWS_ACCESS_KEY_ID:
+        required: false
+      AWS_SECRET_ACCESS_KEY:
+        required: false
+      AWS_REGION:
+        required: false
+      AWS_INSTANCE_ID:
+        required: false
+      AWS_EC2_IP:
+        required: false
+      AWS_EC2_SSH_KEY:
+        required: true
+      DOCKERHUB_USERNAME:
+        required: true
+      AWS_RDS_ENDPOINT:
+        required: false
+      DB_PASSWORD:
+        required: false
+      SECRET_KEY:
+        required: false
+      ENABLE_HPA:
+        required: false
+      EMAIL_HOST_USER:
+        required: false
+      EMAIL_HOST_PASSWORD:
+        required: false
+      BACKEND_PUBLIC_URL:
+        required: false
+      FRONTEND_URL:
+        required: false
+      DUCKDNS_TOKEN:
+        required: false
+      DUCKDNS_DOMAIN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: "Deploy ${{ inputs.component }}"
+    concurrency:
+      group: aws-ec2-${{ inputs.component }}-deploy
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Validate deployment inputs
+        env:
+          COMPONENT: ${{ inputs.component }}
+          DEPLOY_SCRIPT: ${{ inputs.deploy_script }}
+          IMAGE_NAME: ${{ inputs.image_name }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          case "$COMPONENT" in
+            backend|frontend) ;;
+            *)
+              echo "[ERROR] Composant non supporté : '$COMPONENT' (attendu: backend ou frontend)." >&2
+              exit 1
+              ;;
+          esac
+          case "$DEPLOY_SCRIPT" in
+            /home/ubuntu/k8s/deploy-backend.sh|/home/ubuntu/k8s/deploy-frontend.sh) ;;
+            *)
+              echo "[ERROR] Script de déploiement non autorisé : '$DEPLOY_SCRIPT'." >&2
+              exit 1
+              ;;
+          esac
+          if ! [[ "$IMAGE_NAME" =~ ^[a-zA-Z0-9._/-]+$ ]] || ! [[ "$IMAGE_TAG" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+            echo "[ERROR] Nom ou tag d'image Docker invalide." >&2
+            exit 1
+          fi
+
+      - name: Resolve EC2 IP address
+        id: resolve_ip
+        env:
+          IAC_IP: ${{ inputs.iac_ip }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION || inputs.aws_region }}
+          AWS_INSTANCE_ID: ${{ secrets.AWS_INSTANCE_ID }}
+          STATIC_IP: ${{ secrets.AWS_EC2_IP }}
+          PREV_IP: ${{ inputs.iac_ip }}
+        run: |
+          if [ -n "$IAC_IP" ]; then
+            echo "Utilisation de l'IP fournie par le job IaC : $IAC_IP"
+            echo "ec2_ip=$IAC_IP" >> "$GITHUB_OUTPUT"
+          else
+            echo "IP non fournie par l'IaC, exécution du script de résolution..."
+            bash .github/scripts/resolve_ip.sh
+          fi
+
+      - name: Copy Kubernetes manifests to EC2
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634  # v0.1.7
+        with:
+          host: ${{ steps.resolve_ip.outputs.ec2_ip }}
+          username: ubuntu
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          source: "k8s/*"
+          target: "/home/ubuntu/k8s"
+          strip_components: 1
+          overwrite: true
+
+      - name: Deploy ${{ inputs.component }} to AWS
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262  # v1.0.3
+        env:
+          DB_HOST: ${{ inputs.component == 'backend' && secrets.AWS_RDS_ENDPOINT || '' }}
+          DB_PASSWORD: ${{ inputs.component == 'backend' && secrets.DB_PASSWORD || '' }}
+          SECRET_KEY: ${{ inputs.component == 'backend' && secrets.SECRET_KEY || '' }}
+          DB_NAME: "postgres"
+          DB_USER: "postgres"
+          DB_PORT: "5432"
+          AWS_EC2_IP: ${{ steps.resolve_ip.outputs.ec2_ip }}
+          ENABLE_HPA: ${{ inputs.component == 'backend' && secrets.ENABLE_HPA || '' }}
+          DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}:${{ inputs.image_tag }}
+          EMAIL_HOST_USER: ${{ inputs.component == 'backend' && secrets.EMAIL_HOST_USER || '' }}
+          EMAIL_HOST_PASSWORD: ${{ inputs.component == 'backend' && secrets.EMAIL_HOST_PASSWORD || '' }}
+          BACKEND_PUBLIC_URL: ${{ inputs.component == 'backend' && (secrets.BACKEND_PUBLIC_URL || inputs.backend_public_url) || '' }}
+          FRONTEND_URL: ${{ inputs.component == 'backend' && (secrets.FRONTEND_URL || inputs.frontend_url) || '' }}
+          DEPLOY_SCRIPT: ${{ inputs.deploy_script }}
+        with:
+          host: ${{ steps.resolve_ip.outputs.ec2_ip }}
+          username: ubuntu
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          timeout: "300s"
+          envs: ${{ inputs.component == 'backend' && 'DB_HOST,DB_PASSWORD,SECRET_KEY,DB_NAME,DB_USER,DB_PORT,AWS_EC2_IP,ENABLE_HPA,DOCKER_IMAGE,EMAIL_HOST_USER,EMAIL_HOST_PASSWORD,BACKEND_PUBLIC_URL,FRONTEND_URL,DEPLOY_SCRIPT' || 'DOCKER_IMAGE,DEPLOY_SCRIPT' }}
+          script: bash "$DEPLOY_SCRIPT"
+
+      - name: Update DuckDNS record (gestion-immobilier.duckdns.org)
+        if: inputs.update_duckdns
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262  # v1.0.3
+        env:
+          DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
+          DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
+        with:
+          host: ${{ steps.resolve_ip.outputs.ec2_ip }}
+          username: ubuntu
+          key: ${{ secrets.AWS_EC2_SSH_KEY }}
+          timeout: "60s"
+          envs: DUCKDNS_TOKEN,DUCKDNS_DOMAIN
+          script: |
+            if [ -z "$DUCKDNS_TOKEN" ]; then
+              echo "[WARN] DUCKDNS_TOKEN absent : mise à jour DuckDNS ignorée (configurez le secret DUCKDNS_TOKEN)."
+              exit 0
+            fi
+            DOMAIN="${DUCKDNS_DOMAIN:-gestion-immobilier}"
+            PUBLIC_IP=$(curl -s --max-time 10 https://api.ipify.org)
+            RESPONSE=$(curl -s --max-time 10 "https://www.duckdns.org/update?domains=${DOMAIN}&token=${DUCKDNS_TOKEN}&ip=${PUBLIC_IP}")
+            if [ "$RESPONSE" = "OK" ]; then
+              echo "[OK] DuckDNS mis à jour : ${DOMAIN}.duckdns.org → ${PUBLIC_IP}"
+            else
+              echo "[WARN] Réponse DuckDNS inattendue : $RESPONSE"
+            fi

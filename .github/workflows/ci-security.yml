@@ -1,0 +1,109 @@
+name: "CI - Security Scan (Trivy)"
+
+on:
+  workflow_call:
+    inputs:
+      scan_ref:
+        description: "Répertoire cible analysé par Trivy"
+        required: false
+        type: string
+        default: "."
+      scanners:
+        description: "Types d'analyses Trivy (vuln, secret, misconfig)"
+        required: false
+        type: string
+        default: "vuln,secret,misconfig"
+      severity:
+        description: "Niveaux de sévérité analysés"
+        required: false
+        type: string
+        default: "CRITICAL,HIGH"
+      exit_code:
+        description: "Code de sortie Trivy ('0' non bloquant, '1' bloquant)"
+        required: false
+        type: string
+        default: "0"
+      artifact_name:
+        description: "Nom de l'artefact contenant les rapports Trivy"
+        required: false
+        type: string
+        default: "trivy-security-report"
+      summary_title:
+        description: "Titre affiché dans le résumé GitHub Actions"
+        required: false
+        type: string
+        default: "Rapport de Sécurité Trivy (Code Source & Dépendances)"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  security-trivy:
+    name: Security Scan (Trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Run Trivy vulnerability scanner (Source Code & Dependencies)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: ${{ inputs.scan_ref }}
+          scanners: ${{ inputs.scanners }}
+          format: 'table'
+          output: 'trivy-report.txt'
+          severity: ${{ inputs.severity }}
+          ignore-unfixed: true
+          exit-code: ${{ inputs.exit_code }}
+
+      - name: Run Trivy scanner (SARIF output for GitHub Security tab)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        if: always()
+        with:
+          scan-type: 'fs'
+          scan-ref: ${{ inputs.scan_ref }}
+          scanners: ${{ inputs.scanners }}
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: ${{ inputs.severity }}
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Upload SARIF report to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        if: always()
+        continue-on-error: true
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+      - name: Publish Trivy Summary to GitHub Actions
+        if: always()
+        env:
+          SUMMARY_TITLE: ${{ inputs.summary_title }}
+        run: |
+          echo "##  ${SUMMARY_TITLE}" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          if [ -s trivy-report.txt ]; then
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat trivy-report.txt >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo " **Aucune vulnérabilité critique ou élevée détectée dans le code source et les dépendances.**" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload Trivy Report Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: always()
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: |
+            trivy-report.txt
+            trivy-results.sarif
+          retention-days: 7

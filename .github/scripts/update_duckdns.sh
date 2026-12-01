@@ -6,7 +6,7 @@
 set -e
 
 DOMAIN="${DUCKDNS_DOMAIN:-gestion-immobilier}"
-TOKEN="${DUCKDNS_TOKEN:-81f07ec1-3677-4123-b622-4a9a7204ad81}"
+TOKEN="${DUCKDNS_TOKEN:-}"
 
 if [ -z "$DOMAIN" ] || [ -z "$TOKEN" ]; then
   echo "[ERROR] DUCKDNS_DOMAIN et DUCKDNS_TOKEN sont requis." >&2

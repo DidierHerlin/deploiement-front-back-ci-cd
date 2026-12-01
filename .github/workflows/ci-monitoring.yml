@@ -24,6 +24,7 @@ on:
       rollback_ref:
         description: 'Référence Git pour le rollback (si action=rollback, ex: HEAD~1 ou SHA)'
         required: false
+        type: string
         default: 'HEAD~1'
 
 permissions:
@@ -32,18 +33,29 @@ permissions:
 jobs:
   validate-monitoring:
     name: Validation des manifestes et dashboards
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Checkout du code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'rollback' && 0 || 2 }}
 
       - name: Appliquer la référence de rollback si demandée
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'rollback'
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'
+        env:
+          ROLLBACK_REF: ${{ inputs.rollback_ref }}
         run: |
-          echo "Rollback vers : ${{ github.event.inputs.rollback_ref }}"
-          git checkout ${{ github.event.inputs.rollback_ref }} -- k8s/monitoring/
+          if [ -z "$ROLLBACK_REF" ] || [[ "$ROLLBACK_REF" == -* ]]; then
+            echo "[ERROR] Référence de rollback invalide : '$ROLLBACK_REF'." >&2
+            exit 1
+          fi
+          if ! git rev-parse --verify "${ROLLBACK_REF}^{commit}" >/dev/null 2>&1; then
+            echo "[ERROR] Référence Git introuvable : '$ROLLBACK_REF'." >&2
+            exit 1
+          fi
+          echo "Rollback vers : $ROLLBACK_REF"
+          git checkout "$ROLLBACK_REF" -- k8s/monitoring/
 
       - name: Validation de deploy-monitoring.sh
         run: |
@@ -80,17 +92,29 @@ jobs:
     concurrency:
       group: aws-monitoring-deployment
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
     steps:
       - name: Checkout du code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'rollback' && 0 || 2 }}
 
       - name: Appliquer la référence de rollback si demandée
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'rollback'
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'
+        env:
+          ROLLBACK_REF: ${{ inputs.rollback_ref }}
         run: |
-          git checkout ${{ github.event.inputs.rollback_ref }} -- k8s/monitoring/
+          if [ -z "$ROLLBACK_REF" ] || [[ "$ROLLBACK_REF" == -* ]]; then
+            echo "[ERROR] Référence de rollback invalide : '$ROLLBACK_REF'." >&2
+            exit 1
+          fi
+          if ! git rev-parse --verify "${ROLLBACK_REF}^{commit}" >/dev/null 2>&1; then
+            echo "[ERROR] Référence Git introuvable : '$ROLLBACK_REF'." >&2
+            exit 1
+          fi
+          git checkout "$ROLLBACK_REF" -- k8s/monitoring/
 
       - name: Résoudre l'adresse IP cible de l'EC2
         id: resolve_ip
@@ -103,7 +127,7 @@ jobs:
         run: bash .github/scripts/resolve_ip.sh
 
       - name: Transférer les fichiers de supervision sur l'EC2
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634  # v0.1.7
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
           username: ubuntu
@@ -114,7 +138,7 @@ jobs:
           overwrite: true
 
       - name: Déployer et vérifier la supervision
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262  # v1.0.3
         with:
           host: ${{ steps.resolve_ip.outputs.ec2_ip }}
           username: ubuntu

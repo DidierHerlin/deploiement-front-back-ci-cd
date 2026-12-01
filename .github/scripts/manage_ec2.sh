@@ -288,7 +288,7 @@ echo "════════════════════════�
 # -----------------------------------------------------------------------------
 # 6. Mise à jour DuckDNS (gestion-immobilier.duckdns.org)
 # -----------------------------------------------------------------------------
-DUCKDNS_TOKEN="${DUCKDNS_TOKEN:-81f07ec1-3677-4123-b622-4a9a7204ad81}"
+DUCKDNS_TOKEN="${DUCKDNS_TOKEN:-}"
 DUCKDNS_DOMAIN="${DUCKDNS_DOMAIN:-gestion-immobilier}"
 
 if [ -n "$DUCKDNS_TOKEN" ] && [ -n "$DUCKDNS_DOMAIN" ]; then
@@ -308,6 +308,8 @@ if [ -n "$DUCKDNS_TOKEN" ] && [ -n "$DUCKDNS_DOMAIN" ]; then
     ssh -i "$KEY_FILE" -o StrictHostKeyChecking=no -o ConnectTimeout=10 ubuntu@"$PUBLIC_IP" \
       "(crontab -l 2>/dev/null | grep -v 'duckdns.org'; echo '*/5 * * * * curl -s \"https://www.duckdns.org/update?domains=${DUCKDNS_DOMAIN}&token=${DUCKDNS_TOKEN}&ip=\" >> /var/log/duckdns.log 2>&1') | crontab -" || true
   fi
+else
+  echo "[WARN] DUCKDNS_TOKEN absent : mise à jour DuckDNS ignorée (configurez le secret DUCKDNS_TOKEN)."
 fi
 
 if [ -n "$KEY_FILE" ] && [ -f "$KEY_FILE" ]; then
