@@ -2,7 +2,7 @@ name: CI/CD
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
     paths-ignore: ['**.md', 'docs/**', '.gitignore']
   pull_request:
     branches: [main]
@@ -157,8 +157,8 @@ jobs:
               echo "frontend_deploy=false" >> "$GITHUB_OUTPUT"
             fi
 
-            # Détermination ciblée des tests Django
-            if [ "$GH_REF" = "refs/heads/main" ]; then
+            # Détermination ciblée des tests Django (suite complète sur main et develop)
+            if [ "$GH_REF" = "refs/heads/main" ] || [ "$GH_REF" = "refs/heads/develop" ]; then
               echo "django_test_targets=" >> "$GITHUB_OUTPUT"
             else
               if [ "$GH_EVENT_NAME" = "pull_request" ]; then
@@ -359,3 +359,97 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
       DUCKDNS_DOMAIN: ${{ secrets.DUCKDNS_DOMAIN }}
+
+  # Fusion automatique de develop vers main après réussite complète de la CI
+  auto-merge-to-main:
+    name: Auto-Merge develop -> main
+    needs: [detect-changes, security-trivy, backend-ci, backend-docker, frontend-ci, frontend-docker]
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/develop' &&
+      needs.detect-changes.result == 'success' &&
+      (needs.security-trivy.result == 'success' || needs.security-trivy.result == 'skipped') &&
+      (needs.backend-ci.result == 'success' || needs.backend-ci.result == 'skipped') &&
+      (needs.backend-docker.result == 'success' || needs.backend-docker.result == 'skipped') &&
+      (needs.frontend-ci.result == 'success' || needs.frontend-ci.result == 'skipped') &&
+      (needs.frontend-docker.result == 'success' || needs.frontend-docker.result == 'skipped')
+    concurrency:
+      group: auto-merge-to-main
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          token: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
+          fetch-depth: 0
+
+      - name: Merge develop into main and push
+        id: merge
+        env:
+          HAS_AUTO_MERGE_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN != '' }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git fetch origin main
+          git checkout -B main origin/main
+
+          MAIN_BEFORE=$(git rev-parse HEAD)
+          git merge --ff-only "$TARGET_SHA" || git merge --no-edit "$TARGET_SHA"
+          MAIN_AFTER=$(git rev-parse HEAD)
+
+          if [ "$MAIN_BEFORE" = "$MAIN_AFTER" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "monitoring_changed=false" >> "$GITHUB_OUTPUT"
+            echo "used_pat=true" >> "$GITHUB_OUTPUT"
+            echo "[INFO] La branche main est déjà à jour avec develop."
+            exit 0
+          fi
+
+          if git diff --name-only "$MAIN_BEFORE" "$MAIN_AFTER" -- k8s/monitoring/ .github/workflows/ci-monitoring.yml | grep -q .; then
+            echo "monitoring_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "monitoring_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "$HAS_AUTO_MERGE_TOKEN" = "true" ]; then
+            echo "used_pat=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "used_pat=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          git push origin main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      # Un push via GITHUB_TOKEN ne redéclenche pas 'on: push'; on déclenche donc workflow_dispatch en secours si aucun PAT n'est configuré
+      - name: Trigger deployment on main (fallback without AUTO_MERGE_TOKEN)
+        if: steps.merge.outputs.changed == 'true' && steps.merge.outputs.used_pat != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BACKEND_DEPLOY: ${{ needs.detect-changes.outputs.backend_deploy }}
+          FRONTEND_DEPLOY: ${{ needs.detect-changes.outputs.frontend_deploy }}
+          INFRA_CHANGED: ${{ needs.detect-changes.outputs.infra }}
+          MONITORING_CHANGED: ${{ steps.merge.outputs.monitoring_changed }}
+        run: |
+          if [ "$BACKEND_DEPLOY" = "true" ] && [ "$FRONTEND_DEPLOY" = "true" ]; then
+            gh workflow run ci-cd.yml --repo "$GH_REPO" --ref main -f component=all
+          elif [ "$BACKEND_DEPLOY" = "true" ]; then
+            gh workflow run ci-cd.yml --repo "$GH_REPO" --ref main -f component=backend
+          elif [ "$FRONTEND_DEPLOY" = "true" ]; then
+            gh workflow run ci-cd.yml --repo "$GH_REPO" --ref main -f component=frontend
+          elif [ "$INFRA_CHANGED" = "true" ]; then
+            gh workflow run ci-cd.yml --repo "$GH_REPO" --ref main -f component=all
+          fi
+
+          if [ "$MONITORING_CHANGED" = "true" ]; then
+            gh workflow run ci-monitoring.yml --repo "$GH_REPO" --ref main -f action=deploy
+          fi
