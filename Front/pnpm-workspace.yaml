@@ -1,5 +1,0 @@
-minimumReleaseAgeExclude:
-  - '@next/*'
-  - next
-allowBuilds:
-  core-js: true
