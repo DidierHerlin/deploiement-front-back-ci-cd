@@ -55,3 +55,63 @@ def defer_bien_photos(queryset, prefix: str = ""):
     """
     field = f"{prefix}__photos" if prefix else "photos"
     return queryset.defer(field)
+
+
+def resolve_optional_user(request):
+    """
+    Résout l'utilisateur (JWT ou Session) sur une action déclarée avec
+    authentication_classes=[] afin de ne pas bloquer avant l'entrée dans la vue.
+    Retourne (user, auth_failed), où auth_failed vaut True si un header
+    Authorization invalide ou expiré a été explicitement fourni.
+    """
+    user = getattr(request, "user", None)
+    if user and user.is_authenticated:
+        return user, False
+
+    from rest_framework.authentication import SessionAuthentication
+    from rest_framework.exceptions import APIException
+    from rest_framework_simplejwt.authentication import JWTAuthentication
+
+    try:
+        jwt_result = JWTAuthentication().authenticate(request)
+    except APIException:
+        return None, True
+
+    if jwt_result is not None:
+        resolved_user, auth = jwt_result
+        if resolved_user and resolved_user.is_authenticated:
+            request.user = resolved_user
+            request.auth = auth
+            return resolved_user, False
+        return None, True
+
+    try:
+        session_result = SessionAuthentication().authenticate(request)
+    except APIException:
+        return None, False
+
+    if session_result is not None:
+        resolved_user, auth = session_result
+        if resolved_user and resolved_user.is_authenticated:
+            request.user = resolved_user
+            request.auth = auth
+            return resolved_user, False
+
+    return None, False
+
+
+def user_can_access_contrat(user, contrat) -> bool:
+    """Vérifie si l'utilisateur est gestionnaire ou partie prenante (locataire/propriétaire) du contrat."""
+    if not user or not user.is_authenticated or contrat is None:
+        return False
+
+    from utilisateur.models import Utilisateur
+
+    if getattr(user, "role", None) in (Utilisateur.Role.ADMIN, Utilisateur.Role.AGENT):
+        return True
+
+    locataire_user = getattr(getattr(contrat, "locataire", None), "user", None)
+    proprietaire_user = getattr(
+        getattr(getattr(contrat, "bien", None), "proprietaire", None), "user", None
+    )
+    return user == locataire_user or user == proprietaire_user

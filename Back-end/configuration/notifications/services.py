@@ -218,11 +218,34 @@ class NotificationService:
     @classmethod
     def notifier_contrat_cree(cls, contrat):
         """Notifie le locataire et le propriétaire de la création d'un contrat."""
+        from common.utils import formater_montant_ar
         destinataires = []
         if contrat.locataire and contrat.locataire.user:
             destinataires.append(contrat.locataire.user)
         if contrat.bien and contrat.bien.proprietaire and contrat.bien.proprietaire.user:
             destinataires.append(contrat.bien.proprietaire.user)
+
+        loyer_str = formater_montant_ar(contrat.loyer) if getattr(contrat, "loyer", None) is not None else None
+        prix_str = formater_montant_ar(contrat.prix) if getattr(contrat, "prix", None) is not None else None
+
+        download_token = None
+        try:
+            from contrats.utils import generate_contrat_download_token
+            download_token = generate_contrat_download_token(contrat.id)
+        except Exception as e:
+            logger.warning(f"Impossible de générer le jeton de téléchargement contrat #{contrat.id}: {e}")
+
+        backend_url_base = ""
+        try:
+            backend_url_base = get_public_backend_url()
+        except Exception:
+            backend_url_base = ""
+        if not backend_url_base:
+            backend_url_base = str(getattr(settings, "BACKEND_PUBLIC_URL", "https://api-gestion-immobilier.duckdns.org")).rstrip("/")
+
+        token_query = f"?token={download_token}" if download_token else ""
+        url_api_telecharger = f"{backend_url_base}/api/contrats/{contrat.id}/telecharger/{token_query}"
+        url_api_contrat = f"{backend_url_base}/api/contrats/{contrat.id}/"
 
         for u in destinataires:
             cls.envoyer(
@@ -231,7 +254,15 @@ class NotificationService:
                 titre=f"Nouveau contrat pour {contrat.bien.titre}",
                 message=f"Un nouveau contrat a été créé pour le bien '{contrat.bien.titre}'.",
                 lien=f"/contrats/{contrat.id}",
-                contexte_email={"contrat": contrat, "bien": contrat.bien}
+                contexte_email={
+                    "contrat": contrat,
+                    "bien": contrat.bien,
+                    "loyer_format": loyer_str,
+                    "prix_format": prix_str,
+                    "download_token": download_token,
+                    "url_api_telecharger": url_api_telecharger,
+                    "url_api_contrat": url_api_contrat,
+                }
             )
 
     @classmethod

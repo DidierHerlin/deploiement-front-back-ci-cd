@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from django.db import transaction
+from django.http import HttpResponse
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -12,33 +14,67 @@ from bien.models import Bien
 from utilisateur.models import Utilisateur
 
 from common.mixins import RoleScopedQuerySetMixin
-from common.utils import defer_bien_photos
+from common.utils import defer_bien_photos, resolve_optional_user, user_can_access_contrat
 from .models import Contrat
 from .permissions import ContratPermission
 from .serializers import ContratSerializer, EcheanceSerializer
+from .utils import generate_contrat_pdf, verify_contrat_download_token
 
-
-from django.http import HttpResponse
-from .utils import generate_contrat_pdf
 
 class ContratViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
     owner_field = "bien__proprietaire__user"
     tenant_field = "locataire__user"
 
-    @action(detail=True, methods=["get"])
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="telecharger",
+        permission_classes=[AllowAny],
+        authentication_classes=[],
+    )
     def telecharger(self, request: Request, pk: int | None = None) -> HttpResponse | Response:
+        token = request.query_params.get("token")
+        token_valid = verify_contrat_download_token(token, pk) if token else False
 
-        contrat = self.get_object()  # Vérifie automatiquement que le contrat est accessible
+        if token and not token_valid:
+            return Response(
+                {"error": "Le jeton de téléchargement est invalide ou a expiré."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        user = None
+        if not token_valid:
+            user, _ = resolve_optional_user(request)
+            if not user or not user.is_authenticated:
+                return Response(
+                    {"error": "Informations d'authentification non fournies ou jeton invalide."},
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+
+        try:
+            contrat = Contrat.objects.select_related(
+                "bien", "bien__proprietaire__user", "locataire", "locataire__user"
+            ).get(pk=pk)
+        except (Contrat.DoesNotExist, ValueError, TypeError):
+            return Response({"error": "Contrat introuvable."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not token_valid and not user_can_access_contrat(user, contrat):
+            return Response({"error": "Accès non autorisé à ce contrat."}, status=status.HTTP_403_FORBIDDEN)
 
         pdf_bytes = generate_contrat_pdf(contrat)
         if not pdf_bytes:
-            return Response({"error": "Erreur lors de la génération du document."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response(
+                {"error": "Erreur lors de la génération du document."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
-        response = HttpResponse(pdf_bytes, content_type='application/pdf')
-        nom_client = contrat.locataire.user.nom or contrat.locataire.user.prenoms or ("Locataire" if contrat.type_contrat == Contrat.TypeContrat.LOCATION else "Acheteur")
-        nom_bien = (contrat.bien.titre or "Bien").replace(" ", "_")
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        nom_client = (
+            getattr(getattr(getattr(contrat, "locataire", None), "user", None), "nom", "") or "Client"
+        ).replace(" ", "_")
+        nom_bien = (getattr(contrat.bien, "titre", "") or "Bien").replace(" ", "_")
         prefix = "Contrat_Bail" if contrat.type_contrat == Contrat.TypeContrat.LOCATION else "Contrat_Vente"
-        response['Content-Disposition'] = f'inline; filename="{prefix}_{nom_client}_{nom_bien}.pdf"'
+        response["Content-Disposition"] = f'attachment; filename="{prefix}_{nom_client}_{nom_bien}.pdf"'
         return response
 
     queryset = defer_bien_photos(Contrat.objects.select_related("bien", "locataire", "locataire__user"), "bien")
@@ -47,6 +83,40 @@ class ContratViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
     filterset_fields = ["statut", "type_contrat", "bien", "locataire"]
     ordering_fields = ["date_creation", "date_debut", "date_fin", "loyer", "prix"]
     ordering = ["-date_creation"]
+
+    @staticmethod
+    def _get_query_token(request) -> str | None:
+        if not request:
+            return None
+        params = request.query_params if hasattr(request, "query_params") else getattr(request, "GET", {})
+        return params.get("token")
+
+    def get_authenticators(self):
+        request = getattr(self, "request", None)
+        action_map = getattr(self, "action_map", None) or {}
+        method = request.method.lower() if request and getattr(request, "method", None) else ""
+        action_name = getattr(self, "action", None) or action_map.get(method)
+        if action_name == "retrieve" and self._get_query_token(request):
+            return []
+        return super().get_authenticators()
+
+    def get_permissions(self):
+        token = self._get_query_token(getattr(self, "request", None))
+        if self.action == "telecharger" or (self.action == "retrieve" and token):
+            return [AllowAny()]
+        return super().get_permissions()
+
+    def retrieve(self, request: Request, *args, **kwargs) -> Response | HttpResponse:
+        token = request.query_params.get("token")
+        wants_pdf = (
+            token
+            or request.query_params.get("telecharger")
+            or request.query_params.get("download")
+            or "application/pdf" in request.headers.get("Accept", "")
+        )
+        if wants_pdf:
+            return self.telecharger(request, pk=kwargs.get("pk"))
+        return super().retrieve(request, *args, **kwargs)
 
     def get_serializer_class(self):
         if self.action in ("list", "retrieve"):

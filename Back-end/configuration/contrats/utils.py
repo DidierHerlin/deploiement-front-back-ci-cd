@@ -119,3 +119,36 @@ def generate_contrat_pdf(contrat: Contrat) -> bytes | bool:
     except Exception as e:
         logger.exception(f"Exception lors de la génération PDF du contrat {contrat.pk}: {e}")
         return False
+
+
+CONTRAT_TOKEN_SALT = "contrat_download_salt"
+CONTRAT_TOKEN_MAX_AGE = 60 * 60 * 24 * 90  # 90 jours
+
+
+def generate_contrat_download_token(contrat_id: int | str) -> str:
+    """
+    Génère un jeton sécurisé avec signature et horodatage pour le téléchargement
+    d'un contrat depuis un lien email.
+    """
+    from django.core.signing import TimestampSigner
+
+    signer = TimestampSigner(salt=CONTRAT_TOKEN_SALT)
+    return signer.sign(str(contrat_id))
+
+
+def verify_contrat_download_token(token: str | None, contrat_id: int | str, max_age: int = CONTRAT_TOKEN_MAX_AGE) -> bool:
+    """
+    Vérifie la validité d'un jeton signé pour un contrat donné.
+    Retourne True si le jeton est valide et correspond à l'ID du contrat, False sinon.
+    """
+    if not token:
+        return False
+    from django.core.signing import TimestampSigner, BadSignature, SignatureExpired
+
+    signer = TimestampSigner(salt=CONTRAT_TOKEN_SALT)
+    try:
+        val = signer.unsign(token, max_age=max_age)
+        return str(val) == str(contrat_id)
+    except (BadSignature, SignatureExpired):
+        return False
+

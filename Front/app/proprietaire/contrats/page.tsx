@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { ContratsPage } from '@/proprietaire/views/ContratsPage'
 
 export const metadata = {
@@ -5,5 +6,9 @@ export const metadata = {
 }
 
 export default function Page() {
-  return <ContratsPage />
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-slate-500">Chargement...</div>}>
+      <ContratsPage />
+    </Suspense>
+  )
 }

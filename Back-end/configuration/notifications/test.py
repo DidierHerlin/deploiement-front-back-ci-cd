@@ -83,6 +83,18 @@ class NotificationServiceTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("Nouveau contrat", mail.outbox[0].subject)
 
+    def test_notifier_contrat_cree_links(self):
+        mail.outbox.clear()
+        contrat = Contrat.objects.create(bien=self.bien, locataire=self.loc, type_contrat="LOCATION", loyer=500, depot_garantie=500, date_debut=timezone.now().date(), date_fin=timezone.now().date() + datetime.timedelta(days=365))
+        NotificationService.notifier_contrat_cree(contrat)
+        # 2 notifications sent: one to locataire, one to proprietaire
+        self.assertEqual(len(mail.outbox), 2)
+        sent_html = mail.outbox[0].extra_headers.get('html_message', '') or getattr(mail.outbox[0], 'body', '')
+        # Verify backend download link with token is present
+        self.assertTrue(any(f"/api/contrats/{contrat.id}/telecharger/?token=" in m.body for m in mail.outbox))
+        # Verify frontend link is present
+        self.assertTrue(any(f"/contrats/{contrat.id}" in m.body for m in mail.outbox))
+
     def test_paiement_valide_notification(self):
         contrat = Contrat.objects.create(bien=self.bien, locataire=self.loc, type_contrat="LOCATION", loyer=500, depot_garantie=500, date_debut=timezone.now().date(), date_fin=timezone.now().date() + datetime.timedelta(days=365))
         paiement = Paiement.objects.filter(contrat=contrat).first()

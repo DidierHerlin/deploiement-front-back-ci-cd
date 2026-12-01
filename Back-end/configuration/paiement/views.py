@@ -2,6 +2,7 @@ import logging
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from django.db import transaction
 from django.db.models import Sum
@@ -16,8 +17,8 @@ from .permissions import PaiementPermission, DemandePaiementPermission
 from utilisateur.models import Utilisateur
 from contrats.models import Contrat
 from common.mixins import RoleScopedQuerySetMixin
-from common.utils import defer_bien_photos
-from .utils import generate_quittance_pdf   # <-- IMPORTANT
+from common.utils import defer_bien_photos, resolve_optional_user, user_can_access_contrat
+from .utils import generate_quittance_pdf, verify_quittance_download_token   # <-- IMPORTANT
 
 logger = logging.getLogger(__name__)
 
@@ -128,8 +129,64 @@ class PaiementViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
                 demande.annuler()
         return Response(PaiementSerializer(paiement).data)
 
-    @action(detail=True, methods=["get"], permission_classes=[permissions.AllowAny])
+    @staticmethod
+    def _quittance_needs_generation(paiement: Paiement) -> bool:
+        """Détermine si le PDF de quittance doit être (re)généré."""
+        if (
+            not paiement.fichier_quittance
+            or not paiement.fichier_quittance.name
+            or not paiement.fichier_quittance.storage.exists(paiement.fichier_quittance.name)
+        ):
+            return True
+
+        is_achat = getattr(paiement.contrat, "type_contrat", "") == "ACHAT"
+        try:
+            with paiement.fichier_quittance.open("rb") as f:
+                content_start = f.read(1024 * 30)
+        except Exception:
+            return True
+
+        has_recu_achat = (
+            b"RE\xc3\x87U DE PAIEMENT D'ACHAT" in content_start
+            or b"RECU DE PAIEMENT D'ACHAT" in content_start
+        )
+        if is_achat:
+            return (
+                b"QUITTANCE DE LOYER" in content_start
+                or b"Quittance de loyer" in content_start
+                or not has_recu_achat
+            )
+        return has_recu_achat
+
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="quittance",
+        permission_classes=[AllowAny],
+        authentication_classes=[],
+    )
     def quittance(self, request, pk=None):
+        token = request.query_params.get("token")
+
+        # Vérification du jeton signé si fourni dans l'URL
+        token_valid = False
+        if token:
+            token_valid = verify_quittance_download_token(token, pk)
+            if not token_valid:
+                return Response(
+                    {"error": "Le jeton de téléchargement est invalide ou a expiré."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        user = None
+        if not token_valid:
+            user, auth_failed = resolve_optional_user(request)
+            if auth_failed:
+                return Response(
+                    {"error": "Informations d'authentification invalides ou expirées."},
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+
         try:
             paiement = (
                 Paiement.objects.select_related(
@@ -139,84 +196,34 @@ class PaiementViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
                 )
                 .get(pk=pk)
             )
-        except Paiement.DoesNotExist:
+        except (Paiement.DoesNotExist, ValueError, TypeError):
             return Response(
                 {"error": "Paiement introuvable."},
-                status=status.HTTP_404_NOT_FOUND
+                status=status.HTTP_404_NOT_FOUND,
             )
-
-        user = getattr(request, "user", None)
-        token = request.query_params.get("token")
-
-        # Vérification du jeton signé si fourni dans l'URL
-        token_valid = False
-        if token:
-            from .utils import verify_quittance_download_token
-            token_valid = verify_quittance_download_token(token, pk)
-            if not token_valid:
-                return Response(
-                    {"error": "Le jeton de téléchargement est invalide ou a expiré."},
-                    status=status.HTTP_403_FORBIDDEN
-                )
 
         # Contrôle d'accès si l'utilisateur est connecté et qu'aucun jeton valide n'a été fourni
         if user and user.is_authenticated and not token_valid:
-            if user.role not in (Utilisateur.Role.ADMIN, Utilisateur.Role.AGENT):
-                contrat = getattr(paiement, "contrat", None)
-                locataire_user = getattr(getattr(contrat, "locataire", None), "user", None)
-                proprietaire_user = getattr(
-                    getattr(getattr(contrat, "bien", None), "proprietaire", None), "user", None
+            if not user_can_access_contrat(user, getattr(paiement, "contrat", None)):
+                return Response(
+                    {"error": "Paiement introuvable ou accès non autorisé."},
+                    status=status.HTTP_404_NOT_FOUND,
                 )
-
-                is_tenant = locataire_user == user
-                is_owner = proprietaire_user == user
-
-                if not (is_tenant or is_owner):
-                    return Response(
-                        {"error": "Paiement introuvable ou accès non autorisé."},
-                        status=status.HTTP_404_NOT_FOUND
-                    )
 
         if paiement.statut != Paiement.StatutPaiement.PAYE:
             return Response(
                 {"error": "Seuls les paiements validés peuvent générer une quittance."},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-        is_achat = getattr(paiement.contrat, "type_contrat", "") == "ACHAT"
-
-        needs_generation = (
-            not paiement.fichier_quittance
-            or not paiement.fichier_quittance.name
-            or not paiement.fichier_quittance.storage.exists(
-                paiement.fichier_quittance.name
-            )
-        )
-        # Vérifier si le modèle de document en base correspond bien au type de contrat (achat vs location)
-        if not needs_generation:
-            try:
-                with paiement.fichier_quittance.open("rb") as f:
-                    content_start = f.read(1024 * 30)
-                    if is_achat:
-                        if (
-                            b"QUITTANCE DE LOYER" in content_start 
-                            or b"Quittance de loyer" in content_start
-                            or (b"RE\xc3\x87U DE PAIEMENT D'ACHAT" not in content_start and b"RECU DE PAIEMENT D'ACHAT" not in content_start)
-                        ):
-                            needs_generation = True
-                    else:
-                        if b"RE\xc3\x87U DE PAIEMENT D'ACHAT" in content_start or b"RECU DE PAIEMENT D'ACHAT" in content_start:
-                            needs_generation = True
-            except Exception:
-                needs_generation = True
-        if needs_generation:
+        if self._quittance_needs_generation(paiement):
             try:
                 generate_quittance_pdf(paiement)
                 paiement.refresh_from_db()
             except Exception as e:
                 return Response(
                     {"error": f"Erreur lors de la génération du PDF : {str(e)}"},
-                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 )
 
         if (
@@ -232,9 +239,9 @@ class PaiementViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
                 pdf_bytes = f.read()
 
             download_filename = (
-                f'recu-achat-{paiement.pk}.pdf'
-                if getattr(paiement.contrat, 'type_contrat', '') == 'ACHAT'
-                else f'quittance-{paiement.pk}.pdf'
+                f"recu-achat-{paiement.pk}.pdf"
+                if getattr(paiement.contrat, "type_contrat", "") == "ACHAT"
+                else f"quittance-{paiement.pk}.pdf"
             )
             response = HttpResponse(pdf_bytes, content_type="application/pdf")
             response["Content-Disposition"] = (
@@ -245,11 +252,11 @@ class PaiementViewSet(RoleScopedQuerySetMixin, viewsets.ModelViewSet):
                 response["Access-Control-Allow-Origin"] = origin
                 response["Access-Control-Allow-Credentials"] = "true"
             return response
-        else:
-            return Response(
-                {"error": "Impossible de lire le fichier de quittance sur le serveur après génération."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+
+        return Response(
+            {"error": "Impossible de lire le fichier de quittance sur le serveur après génération."},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
     @action(detail=False, methods=["get"])
     def impayes(self, request):

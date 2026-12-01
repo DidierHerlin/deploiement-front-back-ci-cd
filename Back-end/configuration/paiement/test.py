@@ -770,6 +770,68 @@ class PaiementQuittanceTests(PaiementTestBase):
         res_loc2_other = self.client.get(f"/api/paiements/{self.paiement.id}/quittance/")
         self.assertEqual(res_loc2_other.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_quittance_action_disables_drf_auth_and_allows_any(self):
+        from rest_framework.permissions import AllowAny
+        from paiement.views import PaiementViewSet
+
+        self.assertEqual(PaiementViewSet.quittance.url_path, "quittance")
+        self.assertEqual(PaiementViewSet.quittance.kwargs.get("permission_classes"), [AllowAny])
+        self.assertEqual(PaiementViewSet.quittance.kwargs.get("authentication_classes"), [])
+
+    def test_quittance_with_signed_token_ignores_invalid_bearer_header(self):
+        from paiement.utils import generate_quittance_download_token
+
+        self.paiement.statut = Paiement.StatutPaiement.PAYE
+        self.paiement.montant_paye = self.paiement.montant
+        self.paiement.save()
+
+        token = generate_quittance_download_token(self.paiement.id)
+        self.client.force_authenticate(user=None)
+        res = self.client.get(
+            f"/api/paiements/{self.paiement.id}/quittance/?token={token}",
+            HTTP_AUTHORIZATION="Bearer invalid.expired.jwt",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res["Content-Type"], "application/pdf")
+
+    def test_quittance_with_real_jwt_bearer_header_and_protected_routes(self):
+        from rest_framework_simplejwt.tokens import AccessToken
+
+        self.paiement.statut = Paiement.StatutPaiement.PAYE
+        self.paiement.montant_paye = self.paiement.montant
+        self.paiement.save()
+
+        self.client.force_authenticate(user=None)
+        loc_jwt = str(AccessToken.for_user(self.loc_user))
+        res_own = self.client.get(
+            f"/api/paiements/{self.paiement.id}/quittance/",
+            HTTP_AUTHORIZATION=f"Bearer {loc_jwt}",
+        )
+        self.assertEqual(res_own.status_code, status.HTTP_200_OK)
+
+        other_jwt = str(AccessToken.for_user(self.other_loc_user))
+        res_other = self.client.get(
+            f"/api/paiements/{self.paiement.id}/quittance/",
+            HTTP_AUTHORIZATION=f"Bearer {other_jwt}",
+        )
+        self.assertEqual(res_other.status_code, status.HTTP_404_NOT_FOUND)
+
+        res_bad_jwt = self.client.get(
+            f"/api/paiements/{self.paiement.id}/quittance/",
+            HTTP_AUTHORIZATION="Bearer invalid.expired.jwt",
+        )
+        self.assertEqual(res_bad_jwt.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Autres routes restent protégées même avec ?token=
+        self.assertEqual(
+            self.client.get(f"/api/paiements/?token={loc_jwt}").status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.assertEqual(
+            self.client.get(f"/api/paiements/{self.paiement.id}/?token={loc_jwt}").status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
     def test_quittance_download_avec_quittances_aux_identifiants_differents(self):
         from django.core import mail
         from paiement.models import Quittance

@@ -1,8 +1,9 @@
 'use client'
 
 import '@/app/admin/admin.css'
-import { useState, useEffect } from 'react'
-import { getProfil, Contrat } from '@/lib/api'
+import { useState, useEffect, Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { getProfil, getContrat, Contrat } from '@/lib/api'
 import { useTranslation } from '@/lib/i18n'
 
 import { LocataireSidebar } from "@/components/organisms/LocataireSidebar"
@@ -14,8 +15,11 @@ import { ContratList } from "@/components/organisms/ContratList"
 import { ContratDetails } from "@/components/organisms/ContratDetails"
 import { useContrats } from './hooks/useContrats'
 
-export default function ContratPage() {
+function LocataireContratContent() {
   const { t } = useTranslation();
+  const searchParams = useSearchParams();
+  const contratIdParam = searchParams.get('id');
+
   const [mobileNav, setMobileNav] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [selectedContrat, setSelectedContrat] = useState<Contrat | null>(null);
@@ -26,6 +30,19 @@ export default function ContratPage() {
   }, []);
 
   const { contrats, loading, error } = useContrats();
+
+  useEffect(() => {
+    if (!contratIdParam) return;
+    const numId = Number(contratIdParam);
+    if (isNaN(numId)) return;
+
+    const found = contrats.find((c) => c.id === numId);
+    if (found) {
+      setSelectedContrat(found);
+    } else if (!loading) {
+      getContrat(numId).then(setSelectedContrat).catch(console.error);
+    }
+  }, [contratIdParam, contrats, loading]);
 
   return (
     <div className="app-shell">
@@ -73,5 +90,13 @@ export default function ContratPage() {
         <ProfileModal user={user} onClose={() => setShowProfile(false)} />
       )}
     </div>
+  );
+}
+
+export default function ContratPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-slate-500">Chargement...</div>}>
+      <LocataireContratContent />
+    </Suspense>
   );
 }

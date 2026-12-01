@@ -1,0 +1,22 @@
+Bonjour {{ utilisateur.prenoms }} {{ utilisateur.nom }},
+
+Un nouveau contrat a été créé pour le bien {{ bien.titre }}.
+
+Type de contrat : {{ contrat.get_type_contrat_display }}
+Date de début : {{ contrat.date_debut }}
+{% if contrat.type_contrat == 'ACHAT' %}
+Prix de vente : {% if prix_format %}{{ prix_format }}{% else %}{{ contrat.prix }}{% endif %} Ar
+{% else %}
+Loyer mensuel : {% if loyer_format %}{{ loyer_format }}{% else %}{{ contrat.loyer }}{% endif %} Ar
+{% endif %}
+
+{{ message }}
+
+Télécharger le contrat (PDF) :
+{% if url_api_telecharger %}{{ url_api_telecharger }}{% elif backend_url and contrat %}{{ backend_url }}/api/contrats/{{ contrat.id }}/telecharger/{% if download_token %}?token={{ download_token }}{% endif %}{% elif contrat %}/api/contrats/{{ contrat.id }}/telecharger/{% endif %}
+
+Consulter sur le site :
+{% if frontend_url %}{{ frontend_url }}{% else %}https://gestion-immobilier.duckdns.org{% endif %}/contrats/{{ contrat.id }}
+
+Cordialement,
+L'équipe Gestion Immobilière

@@ -9,16 +9,29 @@
     <ul>
         <li>Type de contrat : {{ contrat.get_type_contrat_display }}</li>
         <li>Date de début : {{ contrat.date_debut }}</li>
-        <li>Loyer mensuel : {{ contrat.loyer }} €</li>
+        {% if contrat.type_contrat == 'ACHAT' %}
+        <li>Prix de vente : {% if prix_format %}{{ prix_format }}{% else %}{{ contrat.prix }}{% endif %} Ar</li>
+        {% else %}
+        <li>Loyer mensuel : {% if loyer_format %}{{ loyer_format }}{% else %}{{ contrat.loyer }}{% endif %} Ar</li>
+        {% endif %}
     </ul>
     <p>{{ message }}</p>
-    {% if lien %}
-    <p>
-        <a href="{{ frontend_url }}{{ lien }}" style="padding: 10px 20px; background-color: #28a745; color: white; text-decoration: none; border-radius: 5px;">
-            Consulter le contrat
+
+    <div style="margin: 25px 0;">
+        <a href="{% if url_api_telecharger %}{{ url_api_telecharger }}{% elif backend_url and contrat %}{{ backend_url }}/api/contrats/{{ contrat.id }}/telecharger/{% if download_token %}?token={{ download_token }}{% endif %}{% elif contrat %}/api/contrats/{{ contrat.id }}/telecharger/{% else %}#{% endif %}" style="padding: 12px 24px; background-color: #28a745; color: white; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block; margin-right: 12px; margin-bottom: 8px;">
+            Télécharger le contrat 
         </a>
+        {% if contrat %}
+        <a href="{% if frontend_url %}{{ frontend_url }}{% else %}https://gestion-immobilier.duckdns.org{% endif %}/contrats/" style="padding: 12px 24px; background-color: #007bff; color: white; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block; margin-bottom: 8px;">
+            Consulter sur le site
+        </a>
+        {% endif %}
+    </div>
+
+    <p style="font-size: 12px; color: #666; margin-top: 15px;">
+        Le lien de téléchargement direct vous permet de télécharger immédiatement votre contrat au format PDF. Vous pouvez également consulter les détails et gérer votre contrat sur le site.
     </p>
-    {% endif %}
+
     <p>Cordialement,<br>L'équipe Gestion Immobilière</p>
 </body>
 </html>

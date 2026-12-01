@@ -1,14 +1,20 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { FileText, Download } from 'lucide-react'
-import { getContrats, Contrat } from '@/lib/api'
+import { getContrats, getContrat, Contrat } from '@/lib/api'
 import { ContratList } from "@/components/organisms/ContratList"
+import { ContratDetails } from "@/components/organisms/ContratDetails"
 import { useTranslation } from '@/lib/i18n'
 
 export function ContratsPage() {
   const { t } = useTranslation()
+  const searchParams = useSearchParams()
+  const contratIdParam = searchParams.get('id')
+
   const [contrats, setContrats] = useState<Contrat[]>([])
+  const [selectedContrat, setSelectedContrat] = useState<Contrat | null>(null)
   const [loading, setLoading] = useState(true)
 
   const fetchContrats = async () => {
@@ -26,6 +32,19 @@ export function ContratsPage() {
   useEffect(() => {
     fetchContrats()
   }, [])
+
+  useEffect(() => {
+    if (!contratIdParam) return
+    const numId = Number(contratIdParam)
+    if (isNaN(numId)) return
+
+    const found = contrats.find((c) => c.id === numId)
+    if (found) {
+      setSelectedContrat(found)
+    } else if (!loading) {
+      getContrat(numId).then(setSelectedContrat).catch(console.error)
+    }
+  }, [contratIdParam, contrats, loading])
 
   return (
     <>
@@ -48,9 +67,13 @@ export function ContratsPage() {
         {loading ? (
           <div className="p-8 text-center text-[#8993a3]">{t("proprietaire_pages.contrats.loading", "Chargement de vos contrats...")}</div>
         ) : (
-          <ContratList contrats={contrats} onViewDetails={() => {}} />
+          <ContratList contrats={contrats} onViewDetails={setSelectedContrat} />
         )}
       </section>
+
+      {selectedContrat && (
+        <ContratDetails contrat={selectedContrat} onClose={() => setSelectedContrat(null)} />
+      )}
     </>
   )
 }

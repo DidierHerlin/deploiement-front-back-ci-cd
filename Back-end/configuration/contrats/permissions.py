@@ -1,7 +1,5 @@
-from typing import Any
 from rest_framework import permissions
 from rest_framework.request import Request
-from rest_framework.views import APIView
 from common.permissions import ROLES_GESTION, EstGestionnaireOuLectureSeule
 
 # Rôles autorisés à créer/modifier/supprimer un contrat.

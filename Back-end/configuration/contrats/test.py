@@ -854,6 +854,133 @@ class ContratEcheancesTests(APITestCase):
             response = self.client.get(f'/api/contrats/{self.contrat.id}/telecharger/')
             self.assertIn(response.status_code, [status.HTTP_200_OK, status.HTTP_500_INTERNAL_SERVER_ERROR])
 
+    def test_telecharger_with_signed_token_unauthenticated(self):
+        from unittest.mock import patch
+        from contrats.utils import generate_contrat_download_token
+
+        token = generate_contrat_download_token(self.contrat.id)
+        with patch('contrats.views.generate_contrat_pdf', return_value=b'%PDF-1.4 mock token pdf'):
+            response = self.client.get(f'/api/contrats/{self.contrat.id}/telecharger/?token={token}')
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.content, b'%PDF-1.4 mock token pdf')
+            self.assertEqual(response['Content-Type'], 'application/pdf')
+
+    def test_telecharger_with_invalid_token_unauthenticated(self):
+        response = self.client.get(f'/api/contrats/{self.contrat.id}/telecharger/?token=invalid-signature')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_telecharger_as_locataire_beneficiaire(self):
+        self.client.force_authenticate(user=self.loc_user)
+        from unittest.mock import patch
+        with patch('contrats.views.generate_contrat_pdf', return_value=b'%PDF-1.4 mock tenant pdf'):
+            response = self.client.get(f'/api/contrats/{self.contrat.id}/telecharger/')
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_telecharger_as_tiers_refuse(self):
+        other_user = make_user("other_tenant@c.com", Utilisateur.Role.LOCATAIRE)
+        Locataire.objects.create(user=other_user)
+        self.client.force_authenticate(user=other_user)
+        response = self.client.get(f'/api/contrats/{self.contrat.id}/telecharger/')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_retrieve_with_signed_token_downloads_pdf(self):
+        from unittest.mock import patch
+        from contrats.utils import generate_contrat_download_token
+
+        token = generate_contrat_download_token(self.contrat.id)
+        with patch('contrats.views.generate_contrat_pdf', return_value=b'%PDF-1.4 mock direct pdf'):
+            response = self.client.get(f'/api/contrats/{self.contrat.id}/?token={token}')
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.content, b'%PDF-1.4 mock direct pdf')
+            self.assertEqual(response['Content-Type'], 'application/pdf')
+
+    def test_telecharger_action_disables_drf_auth_and_allows_any(self):
+        from rest_framework.permissions import AllowAny
+        from contrats.views import ContratViewSet
+
+        self.assertEqual(ContratViewSet.telecharger.url_path, 'telecharger')
+        self.assertEqual(ContratViewSet.telecharger.kwargs.get('permission_classes'), [AllowAny])
+        self.assertEqual(ContratViewSet.telecharger.kwargs.get('authentication_classes'), [])
+
+    def test_telecharger_with_signed_token_ignores_invalid_bearer_header(self):
+        from unittest.mock import patch
+        from contrats.utils import generate_contrat_download_token
+
+        token = generate_contrat_download_token(self.contrat.id)
+        with patch('contrats.views.generate_contrat_pdf', return_value=b'%PDF-1.4 mock bearer ignored'):
+            response = self.client.get(
+                f'/api/contrats/{self.contrat.id}/telecharger/?token={token}',
+                HTTP_AUTHORIZATION='Bearer invalid.expired.jwt',
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.content, b'%PDF-1.4 mock bearer ignored')
+            self.assertEqual(response['Content-Type'], 'application/pdf')
+
+    def test_telecharger_without_token_or_auth_returns_401(self):
+        response = self.client.get(f'/api/contrats/{self.contrat.id}/telecharger/')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_telecharger_with_real_jwt_bearer_header_no_token(self):
+        from unittest.mock import patch
+        from rest_framework_simplejwt.tokens import AccessToken
+
+        jwt_token = str(AccessToken.for_user(self.loc_user))
+        with patch('contrats.views.generate_contrat_pdf', return_value=b'%PDF-1.4 mock jwt pdf'):
+            response = self.client.get(
+                f'/api/contrats/{self.contrat.id}/telecharger/',
+                HTTP_AUTHORIZATION=f'Bearer {jwt_token}',
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.content, b'%PDF-1.4 mock jwt pdf')
+
+        other_user = make_user("other_jwt_tenant@c.com", Utilisateur.Role.LOCATAIRE)
+        Locataire.objects.create(user=other_user)
+        other_jwt = str(AccessToken.for_user(other_user))
+        res_other = self.client.get(
+            f'/api/contrats/{self.contrat.id}/telecharger/',
+            HTTP_AUTHORIZATION=f'Bearer {other_jwt}',
+        )
+        self.assertEqual(res_other.status_code, status.HTTP_403_FORBIDDEN)
+
+        res_bad_jwt = self.client.get(
+            f'/api/contrats/{self.contrat.id}/telecharger/',
+            HTTP_AUTHORIZATION='Bearer invalid.expired.jwt',
+        )
+        self.assertEqual(res_bad_jwt.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_retrieve_with_signed_token_ignores_invalid_bearer_header(self):
+        from unittest.mock import patch
+        from contrats.utils import generate_contrat_download_token
+
+        token = generate_contrat_download_token(self.contrat.id)
+        with patch('contrats.views.generate_contrat_pdf', return_value=b'%PDF-1.4 mock retrieve bearer ignored'):
+            response = self.client.get(
+                f'/api/contrats/{self.contrat.id}/?token={token}',
+                HTTP_AUTHORIZATION='Bearer invalid.expired.jwt',
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.content, b'%PDF-1.4 mock retrieve bearer ignored')
+
+    def test_other_contrat_routes_keep_authenticated_permissions_even_with_token_param(self):
+        from contrats.utils import generate_contrat_download_token
+
+        token = generate_contrat_download_token(self.contrat.id)
+
+        # Unauthenticated requests to CRUD endpoints remain blocked (401)
+        self.assertEqual(self.client.get('/api/contrats/').status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.get(f'/api/contrats/?token={token}').status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.get(f'/api/contrats/{self.contrat.id}/').status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.post(f'/api/contrats/?token={token}', {}).status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.patch(f'/api/contrats/{self.contrat.id}/?token={token}', {}).status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.delete(f'/api/contrats/{self.contrat.id}/?token={token}').status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Non-manager authenticated user cannot bypass write permissions via ?token=
+        self.client.force_authenticate(user=self.loc_user)
+        self.assertEqual(self.client.post(f'/api/contrats/?token={token}', {}).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.patch(f'/api/contrats/{self.contrat.id}/?token={token}', {}).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.delete(f'/api/contrats/{self.contrat.id}/?token={token}').status_code, status.HTTP_403_FORBIDDEN)
+
+
 
 class ContratUtilsAndSerializerBoostTests(TestCase):
     @classmethod
