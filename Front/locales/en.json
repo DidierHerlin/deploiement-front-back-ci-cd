@@ -674,8 +674,17 @@
       "subtitle": "View agreements and contracts associated with your portfolio.",
       "list_title": "Contracts List",
       "list_sub": "All active or finished contracts linked to your properties.",
+      "search_placeholder": "Search by property, tenant...",
+      "filter_types": "All types",
+      "filter_status": "All statuses",
+      "type_location": "Rental",
+      "type_achat": "Sale",
+      "status_termine": "Ended",
+      "col_amount": "AMOUNT",
+      "reset_filters": "Reset",
       "loading": "Loading your contracts...",
-      "empty": "No active contracts at this time."
+      "empty": "No active contracts at this time.",
+      "empty_filtered": "No contracts match your search criteria."
     },
     "paiements": {
       "eyebrow": "MY PAYMENTS",

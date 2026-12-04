@@ -674,8 +674,17 @@
       "subtitle": "Consultez les contrats liés à l'ensemble de vos biens immobiliers.",
       "list_title": "Liste de vos contrats",
       "list_sub": "Retrouvez tous les contrats actifs ou terminés associés à vos biens.",
+      "search_placeholder": "Rechercher par bien, locataire...",
+      "filter_types": "Tous les types",
+      "filter_status": "Tous les statuts",
+      "type_location": "Location",
+      "type_achat": "Achat",
+      "status_termine": "Terminé",
+      "col_amount": "MONTANT",
+      "reset_filters": "Réinitialiser",
       "loading": "Chargement de vos contrats en cours...",
-      "empty": "Aucun contrat actif pour le moment."
+      "empty": "Aucun contrat actif pour le moment.",
+      "empty_filtered": "Aucun contrat ne correspond à vos critères."
     },
     "paiements": {
       "eyebrow": "MES PAIEMENTS",

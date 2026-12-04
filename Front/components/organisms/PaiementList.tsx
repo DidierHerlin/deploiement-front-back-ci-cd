@@ -34,7 +34,13 @@ export function PaiementList({ paiements: initialPaiements, contrats = [], onUpd
     if (onUpdate) onUpdate(updated);
   };
   const [currentPage, setCurrentPage] = useState(1);
+  const [prevInitialPaiements, setPrevInitialPaiements] = useState(initialPaiements);
   const ITEMS_PER_PAGE = 5;
+
+  if (initialPaiements !== prevInitialPaiements) {
+    setPrevInitialPaiements(initialPaiements);
+    setCurrentPage(1);
+  }
 
   // Filtrer les paiements associés à un contrat résilié
   const isContratResilie = (p: Paiement): boolean => {
@@ -72,7 +78,8 @@ export function PaiementList({ paiements: initialPaiements, contrats = [], onUpd
   }, [paiements, contrats]);
 
   const totalPages = Math.ceil(paiementsVisibles.length / ITEMS_PER_PAGE);
-  const paginatedData = paiementsVisibles.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+  const safeCurrentPage = totalPages > 0 ? Math.min(currentPage, totalPages) : 1;
+  const paginatedData = paiementsVisibles.slice((safeCurrentPage - 1) * ITEMS_PER_PAGE, safeCurrentPage * ITEMS_PER_PAGE);
 
   const handleDownloadQuittance = async (paiementId: number) => {
     try {
@@ -317,7 +324,7 @@ export function PaiementList({ paiements: initialPaiements, contrats = [], onUpd
           </div>
           {totalPages > 1 && (
             <div style={{ marginTop: '1rem' }}>
-              <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
+              <Pagination currentPage={safeCurrentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
             </div>
           )}
         </>

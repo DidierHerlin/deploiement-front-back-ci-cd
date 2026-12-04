@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useEffect } from "react"
-import { Check, X, FileText } from "lucide-react"
+import { Check, X, FileText, AlertCircle } from "lucide-react"
 import { getBiensDisponibles, getLocataires, getBienInfo, BienListItem, Locataire, CreerContratPayload, Contrat, Bien } from "@/lib/api"
 import { useTranslation } from '@/lib/i18n'
 
@@ -12,6 +12,8 @@ export type ContratFormProps = {
   onCancel?: () => void
   isSubmitting?: boolean
   title?: string
+  subtitle?: string
+  error?: string | null
 
   // Mode Admin (Modal)
   editingContrat?: Contrat | null
@@ -379,43 +381,81 @@ export function ContratForm(props: ContratFormProps) {
   // ─────────────────────────────────────────────────────────────
   // 2. CAS AGENT (PAGE COMPLÈTE)
   // ─────────────────────────────────────────────────────────────
-  const { initialData, onSubmit = () => {}, onCancel = () => {}, isSubmitting = false, title = "Contrat" } = props
+  const {
+    initialData,
+    onSubmit = () => {},
+    onCancel = () => {},
+    isSubmitting = false,
+    title = "Nouveau contrat",
+    subtitle = "Renseignez les informations du bail ou de la vente pour générer le contrat.",
+    error: externalError = null,
+  } = props
   const [form, setForm] = useState<CreerContratPayload>({ ...emptyForm, ...initialData })
   const [biens, setBiens] = useState<BienListItem[]>([])
   const [locataires, setLocataires] = useState<Locataire[]>([])
   const [loadingContext, setLoadingContext] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
+    let mounted = true
+    setLoadingContext(true)
+    setLoadError(null)
     Promise.all([getBiensDisponibles(), getLocataires()])
       .then(([b, l]) => {
-        setBiens(b)
-        setLocataires(l)
+        if (!mounted) return
+        const biensList = Array.isArray(b) ? b : []
+        const locatairesList = Array.isArray(l) ? l : []
+        setBiens(biensList)
+        setLocataires(locatairesList)
         setForm(prev => {
-          let next = { ...prev }
-          if (!initialData?.bien && b.length > 0) {
-            next.bien = b[0].id
+          const next = { ...prev }
+          if (!initialData?.bien && biensList.length > 0) {
+            next.bien = biensList[0].id
           }
-          if (!initialData?.locataire && l.length > 0) {
-            next.locataire = l[0].id
+          if (!initialData?.locataire && locatairesList.length > 0) {
+            next.locataire = locatairesList[0].id
           }
 
-          const selectedBien = b.find(bien => bien.id === next.bien)
+          const selectedBien = biensList.find(bien => bien.id === Number(next.bien))
           if (selectedBien) {
-            if (next.type_contrat === 'ACHAT' && !initialData?.prix) {
-              next.prix = selectedBien.prix || ''
-            } else if (next.type_contrat === 'LOCATION' && !initialData?.loyer) {
-              next.loyer = selectedBien.loyer_mensuel || ''
-              const loyerVal = parseFloat(next.loyer)
-              if (!isNaN(loyerVal)) {
-                next.depot_garantie = (loyerVal * 2).toString()
+            const effectiveType: "LOCATION" | "ACHAT" = initialData?.type_contrat
+              ? initialData.type_contrat
+              : selectedBien.mode_transaction === 'VENTE'
+              ? 'ACHAT'
+              : 'LOCATION'
+            next.type_contrat = effectiveType
+
+            if (effectiveType === 'ACHAT') {
+              if (!initialData?.prix) next.prix = selectedBien.prix || ''
+              if (!next.type_paiement_achat) next.type_paiement_achat = 'TOTALITE'
+              next.loyer = ''
+              next.depot_garantie = ''
+            } else {
+              if (!initialData?.loyer) {
+                const loyerStr = selectedBien.loyer_mensuel || ''
+                next.loyer = loyerStr
+                const loyerVal = parseFloat(loyerStr)
+                if (!isNaN(loyerVal) && !initialData?.depot_garantie) {
+                  next.depot_garantie = (loyerVal * 2).toString()
+                }
               }
+              next.prix = ''
             }
           }
           return next
         })
       })
-      .catch(console.error)
-      .finally(() => setLoadingContext(false))
+      .catch((err: any) => {
+        if (!mounted) return
+        console.error(err)
+        setLoadError(err?.message || "Impossible de charger les biens et les locataires.")
+      })
+      .finally(() => {
+        if (mounted) setLoadingContext(false)
+      })
+    return () => {
+      mounted = false
+    }
   }, [initialData])
 
   const handleBienChangeAgent = (bienId: number) => {
@@ -425,15 +465,20 @@ export function ContratForm(props: ContratFormProps) {
       if (selected) {
         if (selected.mode_transaction === 'VENTE') {
           next.type_contrat = 'ACHAT'
+          next.type_paiement_achat = prev.type_paiement_achat || 'TOTALITE'
           next.prix = selected.prix || ''
           next.loyer = ''
           next.depot_garantie = ''
+          next.date_fin = ''
         } else {
           next.type_contrat = 'LOCATION'
-          next.loyer = selected.loyer_mensuel || ''
-          const loyerVal = parseFloat(next.loyer)
+          const loyerStr = selected.loyer_mensuel || ''
+          next.loyer = loyerStr
+          const loyerVal = parseFloat(loyerStr)
           if (!isNaN(loyerVal)) {
             next.depot_garantie = (loyerVal * 2).toString()
+          } else {
+            next.depot_garantie = ''
           }
           next.prix = ''
         }
@@ -458,146 +503,237 @@ export function ContratForm(props: ContratFormProps) {
       payload.date_debut = normalizeDateInput(form.date_debut)
       payload.date_fin = null
       payload.prix = form.prix
-      payload.type_paiement_achat = form.type_paiement_achat
+      payload.type_paiement_achat = form.type_paiement_achat || 'TOTALITE'
     }
     ;(onSubmit as any)(payload)
   }
 
+  const inputClass =
+    "w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all"
+  const labelClass = "block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+
+  const displayedError = externalError || loadError
+  const isVente = form.type_contrat === 'ACHAT'
+
   if (loadingContext) {
-    return <div className="agent-loading">Chargement des données...</div>
+    return (
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center text-sm text-slate-500 dark:text-slate-400 shadow-sm">
+        {t("forms.loading", "Chargement des données...")}
+      </div>
+    )
   }
 
   return (
-    <div className="agent-card">
-      <div className="agent-card-header">
-        <h2>{title}</h2>
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+      <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800">
+        <h2 className="text-lg font-bold text-slate-900 dark:text-white m-0">
+          {title}
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-0">
+          {subtitle}
+        </p>
       </div>
 
-      <form onSubmit={handleSubmitAgent} className="agent-form">
-        <div className="form-group">
-          <label>Bien immobilier *</label>
-          <select 
-            value={form.bien} 
-            onChange={(e) => handleBienChangeAgent(Number(e.target.value))}
-            required
-            className="agent-input"
-          >
-            {biens.map(b => (
-              <option key={b.id} value={b.id}>
-                {b.titre} - {b.adresse} ({b.mode_transaction})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="form-group">
-          <label>Locataire / Acheteur *</label>
-          <select 
-            value={form.locataire} 
-            onChange={(e) => setForm({ ...form, locataire: Number(e.target.value) })}
-            required
-            className="agent-input"
-          >
-            {locataires.map(l => (
-              <option key={l.id} value={l.id}>
-                {l.user.nom} {l.user.prenoms} ({l.user.email})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="form-row">
-          <div className="form-group">
-            <label>Type de contrat</label>
-            <input 
-              type="text" 
-              value={form.type_contrat} 
-              disabled 
-              className="agent-input agent-input-disabled"
-            />
-          </div>
-
-          <div className="form-group">
-            <label>{form.type_contrat === 'ACHAT' ? "Date d'achat *" : "Date de début *"}</label>
-            <input 
-              type="date" 
-              value={form.date_debut || ''} 
-              onChange={(e) => setForm({ ...form, date_debut: e.target.value })}
-              required
-              className="agent-input"
-            />
-          </div>
-
-          {form.type_contrat === 'LOCATION' && (
-            <div className="form-group">
-              <label>Date de fin</label>
-              <input 
-                type="date" 
-                value={form.date_fin || ''} 
-                onChange={(e) => setForm({ ...form, date_fin: e.target.value })}
-                className="agent-input"
-              />
+      <form onSubmit={handleSubmitAgent}>
+        <div className="p-6 space-y-5">
+          {displayedError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/50 px-4 py-3 text-sm text-rose-700 dark:text-rose-300"
+            >
+              <AlertCircle size={17} className="shrink-0 mt-0.5 text-rose-500 dark:text-rose-400" />
+              <span className="leading-relaxed">{displayedError}</span>
             </div>
           )}
-        </div>
 
-        {form.type_contrat === 'LOCATION' ? (
-          <div className="form-row">
-            <div className="form-group">
-              <label>Loyer mensuel (Ar) *</label>
-              <input 
-                type="number" 
-                value={form.loyer || ''} 
-                onChange={(e) => setForm({ ...form, loyer: e.target.value })}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="md:col-span-2">
+              <label htmlFor="contrat-bien" className={labelClass}>
+                Bien immobilier *
+              </label>
+              <select
+                id="contrat-bien"
+                value={form.bien || ''}
+                onChange={(e) => handleBienChangeAgent(Number(e.target.value))}
                 required
-                className="agent-input"
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Dépôt de garantie (Ar)</label>
-              <input 
-                type="number" 
-                value={form.depot_garantie || ''} 
-                onChange={(e) => setForm({ ...form, depot_garantie: e.target.value })}
-                className="agent-input"
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="form-row">
-            <div className="form-group">
-              <label>Prix de vente total (Ar) *</label>
-              <input 
-                type="number" 
-                value={form.prix || ''} 
-                onChange={(e) => setForm({ ...form, prix: e.target.value })}
-                required
-                className="agent-input"
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Paiement achat</label>
-              <select 
-                value={form.type_paiement_achat || 'TOTALITE'} 
-                onChange={(e) => setForm({ ...form, type_paiement_achat: e.target.value as any })}
-                className="agent-input"
+                className={inputClass}
               >
-                <option value="TOTALITE">Comptant (Totalité)</option>
-                <option value="PARTIEL">Partiel / Échelonné</option>
+                <option value="">-- Sélectionner un bien --</option>
+                {biens.map(b => (
+                  <option key={b.id} value={b.id}>
+                    {b.titre} - {b.adresse} ({b.mode_transaction})
+                  </option>
+                ))}
               </select>
             </div>
-          </div>
-        )}
 
-        <div className="agent-modal-actions">
-          <button type="button" className="agent-btn agent-btn-ghost" onClick={onCancel}>
-            <X size={15} /> Annuler
+            <div className="md:col-span-2">
+              <label htmlFor="contrat-locataire" className={labelClass}>
+                Locataire / Acheteur *
+              </label>
+              <select
+                id="contrat-locataire"
+                value={form.locataire || ''}
+                onChange={(e) => setForm({ ...form, locataire: Number(e.target.value) })}
+                required
+                className={inputClass}
+              >
+                <option value="">-- Sélectionner un locataire / acheteur --</option>
+                {locataires.map(l => {
+                  const fullName = [l.user?.nom, l.user?.prenoms].filter(Boolean).join(' ')
+                  return (
+                    <option key={l.id} value={l.id}>
+                      {fullName} ({l.user?.email})
+                    </option>
+                  )
+                })}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="contrat-type" className={labelClass}>
+                Type de contrat
+              </label>
+              <input
+                id="contrat-type"
+                type="text"
+                value={isVente ? 'VENTE' : 'LOCATION'}
+                readOnly
+                disabled
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3.5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 outline-none cursor-not-allowed"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="contrat-date-debut" className={labelClass}>
+                {isVente ? "Date d'achat *" : "Date de début *"}
+              </label>
+              <input
+                id="contrat-date-debut"
+                type="date"
+                value={form.date_debut || ''}
+                onChange={(e) => setForm({ ...form, date_debut: e.target.value })}
+                required
+                className={inputClass}
+              />
+            </div>
+
+            {!isVente ? (
+              <div>
+                <label htmlFor="contrat-date-fin" className={labelClass}>
+                  Date de fin
+                </label>
+                <input
+                  id="contrat-date-fin"
+                  type="date"
+                  placeholder="jj/mm/aaaa"
+                  value={form.date_fin || ''}
+                  onChange={(e) => setForm({ ...form, date_fin: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+            ) : (
+              <div>
+                <label htmlFor="contrat-paiement-achat" className={labelClass}>
+                  Modalité de paiement *
+                </label>
+                <select
+                  id="contrat-paiement-achat"
+                  value={form.type_paiement_achat || 'TOTALITE'}
+                  onChange={(e) => setForm({ ...form, type_paiement_achat: e.target.value as "TOTALITE" | "PARTIEL" })}
+                  required
+                  className={inputClass}
+                >
+                  <option value="TOTALITE">Comptant (Totalité)</option>
+                  <option value="PARTIEL">Partiel / Échelonné</option>
+                </select>
+              </div>
+            )}
+
+            {!isVente ? (
+              <>
+                <div>
+                  <label htmlFor="contrat-loyer" className={labelClass}>
+                    Loyer mensuel (Ar) *
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="contrat-loyer"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={form.loyer || ''}
+                      onChange={(e) => setForm({ ...form, loyer: e.target.value })}
+                      required
+                      className={`${inputClass} pr-12`}
+                    />
+                    <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 dark:text-slate-500">
+                      Ar
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="contrat-depot" className={labelClass}>
+                    Dépôt de garantie (Ar)
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="contrat-depot"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={form.depot_garantie || ''}
+                      onChange={(e) => setForm({ ...form, depot_garantie: e.target.value })}
+                      className={`${inputClass} pr-12`}
+                    />
+                    <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 dark:text-slate-500">
+                      Ar
+                    </span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="md:col-span-2">
+                <label htmlFor="contrat-prix" className={labelClass}>
+                  Prix de vente (Ar) *
+                </label>
+                <div className="relative">
+                  <input
+                    id="contrat-prix"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={form.prix || ''}
+                    onChange={(e) => setForm({ ...form, prix: e.target.value })}
+                    required
+                    className={`${inputClass} pr-12`}
+                  />
+                  <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 dark:text-slate-500">
+                    Ar
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 px-6 py-4 flex items-center justify-end gap-3 rounded-b-2xl">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2 rounded-xl text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <X size={16} />
+            {t("forms.cancel", "Annuler")}
           </button>
-          <button type="submit" className="agent-btn agent-btn-primary" disabled={isSubmitting}>
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-2 rounded-xl text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
+          >
             <Check size={16} />
-            {isSubmitting ? 'Enregistrement...' : 'Enregistrer'}
+            {isSubmitting ? t("forms.saving", "Enregistrement...") : t("forms.save", "Enregistrer")}
           </button>
         </div>
       </form>

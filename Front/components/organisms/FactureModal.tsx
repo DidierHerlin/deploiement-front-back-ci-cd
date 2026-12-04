@@ -1,4 +1,4 @@
-import { X, Building2, MapPin, Download, Receipt } from 'lucide-react'
+import { X, Building2, MapPin, Receipt } from 'lucide-react'
 import { Paiement } from '@/lib/api'
 import { AgentActions } from '@/components/organisms/AgentActions'
 
@@ -23,97 +23,123 @@ export function FactureModal({ paiement, isAgent, onClose, onStatusChange }: Fac
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm print:bg-white print:p-0">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden print:shadow-none print:w-full print:h-full print:rounded-none flex flex-col max-h-[90vh] text-slate-800 dark:text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm print:bg-white print:p-0">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="facture-modal-title"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-[960px] shadow-2xl overflow-hidden print:shadow-none print:w-full print:max-w-none print:max-h-none print:h-full print:rounded-none print:border-0 flex flex-col max-h-[93vh] text-slate-800 dark:text-slate-100"
+      >
         
         {/* Header - Not printed */}
-        <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 print:hidden">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2 m-0">
-            <Receipt size={20} className="text-indigo-600 dark:text-indigo-400" />
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 sm:px-8 sm:py-4 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/70 print:hidden">
+          <h2 id="facture-modal-title" className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2.5 m-0">
+            <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900/50 text-indigo-600 dark:text-indigo-400">
+              <Receipt size={19} />
+            </span>
             Facture de Gestion
           </h2>
           <div className="flex items-center gap-2">
-            <button onClick={printFacture} className="p-2 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer" title="Imprimer">
-              <Download size={20} />
-            </button>
-            <button onClick={onClose} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer"
+              className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+            >
               <X size={20} />
             </button>
           </div>
         </div>
 
         {/* Invoice Content */}
-        <div className="p-6 md:p-10 overflow-y-auto print:overflow-visible print:p-0">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-5 sm:p-8 md:p-10 print:overflow-visible print:p-0 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.45)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-slate-700/80">
           
-          <div className="flex justify-between items-start mb-8">
+          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-5 pb-6 mb-7 border-b border-slate-200/80 dark:border-slate-800">
             <div>
-              <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 mb-1.5">
-                <Building2 size={28} />
-                <h1 className="text-xl sm:text-2xl font-black uppercase tracking-wider m-0">Immo Gestion</h1>
+              <div className="flex items-center gap-3 text-indigo-600 dark:text-indigo-400 mb-2">
+                <div className="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900/50 flex items-center justify-center shrink-0">
+                  <Building2 size={26} />
+                </div>
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-black uppercase tracking-wider m-0 text-indigo-600 dark:text-indigo-400 leading-tight">Immo Gestion</h1>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 m-0 mt-0.5">Votre partenaire de confiance</p>
+                </div>
               </div>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 m-0">Votre partenaire de confiance</p>
             </div>
-            <div className="text-right">
-              <h2 className="text-2xl sm:text-3xl font-black text-slate-200 dark:text-slate-700 mb-1 uppercase m-0">Facture</h2>
-              <p className="font-semibold text-slate-800 dark:text-slate-200 text-sm sm:text-base m-0">Réf : {paiement.reference || `FCT-${paiement.id.toString().padStart(5, '0')}`}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 m-0">Date : {formatDate(paiement.date_paiement || paiement.date_echeance)}</p>
+            <div className="text-left sm:text-right">
+              <h2 className="text-2xl sm:text-3xl font-black text-slate-300 dark:text-slate-700 mb-1.5 uppercase tracking-widest m-0">Facture</h2>
+              <p className="font-bold text-slate-900 dark:text-white text-sm sm:text-base m-0">Réf : {paiement.reference || `FCT-${paiement.id.toString().padStart(5, '0')}`}</p>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 m-0 mt-1">Date : {formatDate(paiement.date_paiement || paiement.date_echeance)}</p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
-            <div>
-              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 m-0">Détails du Bien</h3>
-              <p className="font-semibold text-base sm:text-lg text-slate-900 dark:text-white m-0">{paiement.bien_titre || 'Bien Inconnu'}</p>
-              <div className="flex gap-2 text-slate-600 dark:text-slate-400 mt-1 text-xs sm:text-sm">
-                <MapPin size={16} className="shrink-0 mt-0.5 text-slate-400" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 mb-8">
+            <div className="bg-slate-50/70 dark:bg-slate-950/60 p-4 sm:p-5 rounded-xl border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between">
+              <div>
+                <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2.5 m-0">Détails du Bien</h3>
+                <p className="font-bold text-base sm:text-lg text-slate-900 dark:text-white m-0 leading-snug break-words">{paiement.bien_titre || 'Bien Inconnu'}</p>
+              </div>
+              <div className="flex items-start gap-2 text-slate-600 dark:text-slate-300 mt-3 pt-3 border-t border-slate-200/60 dark:border-slate-800/80 text-xs sm:text-sm">
+                <MapPin size={16} className="shrink-0 mt-0.5 text-indigo-500 dark:text-indigo-400" />
                 <span>Propriétaire : {paiement.locataire_nom ? 'Locataire existant' : 'Non précisé'}</span>
               </div>
             </div>
-            <div className="bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
-              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 m-0">Informations de Paiement</h3>
-              <p className="text-xs sm:text-sm mb-1 m-0"><span className="text-slate-500 dark:text-slate-400">Période :</span> <strong className="text-slate-700 dark:text-slate-300">{paiement.message_mois || 'Paiement unique'}</strong></p>
-              <p className="text-xs sm:text-sm mb-1 m-0"><span className="text-slate-500 dark:text-slate-400">Statut :</span> <span className="font-bold text-emerald-600 dark:text-emerald-400 uppercase text-xs">{paiement.statut}</span></p>
-              <p className="text-xs sm:text-sm m-0"><span className="text-slate-500 dark:text-slate-400">Échéance :</span> <strong className="text-slate-700 dark:text-slate-300">{formatDate(paiement.date_echeance)}</strong></p>
+            <div className="bg-indigo-50/40 dark:bg-slate-950 p-4 sm:p-5 rounded-xl border border-indigo-100 dark:border-slate-800">
+              <h3 className="text-xs font-bold text-indigo-600/90 dark:text-indigo-400 uppercase tracking-wider mb-3 m-0">Informations de Paiement</h3>
+              <div className="space-y-2.5 text-xs sm:text-sm">
+                <p className="flex items-center justify-between gap-4 m-0">
+                  <span className="text-slate-500 dark:text-slate-400">Période :</span>
+                  <strong className="text-slate-900 dark:text-slate-100 font-semibold text-right">{paiement.message_mois || 'Paiement unique'}</strong>
+                </p>
+                <p className="flex items-center justify-between gap-4 m-0">
+                  <span className="text-slate-500 dark:text-slate-400">Statut :</span>
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/50 uppercase text-xs">{paiement.statut}</span>
+                </p>
+                <p className="flex items-center justify-between gap-4 m-0">
+                  <span className="text-slate-500 dark:text-slate-400">Échéance :</span>
+                  <strong className="text-slate-900 dark:text-slate-100 font-semibold text-right">{formatDate(paiement.date_echeance)}</strong>
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="mb-8 overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="mb-8 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <table className="w-full text-left border-collapse [&_tbody_tr:first-child_td]:!border-t-0 [&_tbody_tr_td]:!border-slate-200/80 dark:[&_tbody_tr_td]:!border-slate-800">
               <thead>
-                <tr className="border-b-2 border-slate-200 dark:border-slate-800">
-                  <th className="py-2.5 font-bold text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Description</th>
-                  <th className="py-2.5 font-bold text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 text-right">Montant</th>
+                <tr className="bg-slate-50/90 dark:bg-slate-950/70 border-b-2 border-slate-200 dark:border-slate-800">
+                  <th className="!py-3.5 !px-4 sm:!px-5 font-bold !text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300 !text-left">Description</th>
+                  <th className="!py-3.5 !px-4 sm:!px-5 font-bold !text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300 !text-right">Montant</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 bg-white dark:bg-slate-900">
                 {isLocation ? (
                   <>
-                    <tr>
-                      <td className="py-3">
-                        <p className="font-semibold text-slate-900 dark:text-white text-xs sm:text-sm m-0">{paiement.num_echeance === 1 ? 'Loyer + Dépôt de garantie' : 'Loyer mensuel brut'}</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 m-0">Payé par le locataire</p>
+                    <tr className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                      <td className="!py-4 !px-4 sm:!px-5 !whitespace-normal align-top">
+                        <p className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base m-0 leading-snug">{paiement.num_echeance === 1 ? 'Loyer + Dépôt de garantie' : 'Loyer mensuel brut'}</p>
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 m-0 mt-1">Payé par le locataire</p>
                       </td>
-                      <td className="py-3 text-right font-medium text-slate-900 dark:text-white text-xs sm:text-sm">{baseAmount.toLocaleString('fr-FR')} Ar</td>
+                      <td className="!py-4 !px-4 sm:!px-5 !text-right !whitespace-nowrap align-middle tabular-nums font-semibold text-slate-900 dark:text-white text-sm sm:text-base">{baseAmount.toLocaleString('fr-FR')} Ar</td>
                     </tr>
-                    <tr>
-                      <td className="py-3">
-                        <p className="font-semibold text-slate-900 dark:text-white text-xs sm:text-sm m-0">Commission Agence (10%)</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 m-0">Déduite du loyer brut</p>
+                    <tr className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                      <td className="!py-4 !px-4 sm:!px-5 !whitespace-normal align-top">
+                        <p className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base m-0 leading-snug">Commission Agence (10%)</p>
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 m-0 mt-1">Déduite du loyer brut</p>
                       </td>
-                      <td className="py-3 text-right font-medium text-rose-600 dark:text-rose-400 text-xs sm:text-sm">- {Number(paiement.commission_agent).toLocaleString('fr-FR')} Ar</td>
+                      <td className="!py-4 !px-4 sm:!px-5 !text-right !whitespace-nowrap align-middle tabular-nums font-semibold text-rose-600 dark:text-rose-400 text-sm sm:text-base">- {Number(paiement.commission_agent).toLocaleString('fr-FR')} Ar</td>
                     </tr>
-                    <tr>
-                      <td className="py-3">
-                        <p className="font-semibold text-slate-900 dark:text-white text-xs sm:text-sm m-0">Part Propriétaire (90%)</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 m-0">Revenu net du propriétaire</p>
+                    <tr className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                      <td className="!py-4 !px-4 sm:!px-5 !whitespace-normal align-top">
+                        <p className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base m-0 leading-snug">Part Propriétaire (90%)</p>
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 m-0 mt-1">Revenu net du propriétaire</p>
                       </td>
-                      <td className="py-3 text-right font-medium text-emerald-600 dark:text-emerald-400 text-xs sm:text-sm">{Number(paiement.part_proprietaire).toLocaleString('fr-FR')} Ar</td>
+                      <td className="!py-4 !px-4 sm:!px-5 !text-right !whitespace-nowrap align-middle tabular-nums font-semibold text-emerald-600 dark:text-emerald-400 text-sm sm:text-base">{Number(paiement.part_proprietaire).toLocaleString('fr-FR')} Ar</td>
                     </tr>
                   </>
                 ) : (
-                  <tr>
-                    <td className="py-3 font-semibold text-slate-900 dark:text-white text-xs sm:text-sm">Paiement pour Achat de bien</td>
-                    <td className="py-3 text-right font-medium text-slate-900 dark:text-white text-xs sm:text-sm">{baseAmount.toLocaleString('fr-FR')} Ar</td>
+                  <tr className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                    <td className="!py-4 !px-4 sm:!px-5 !whitespace-normal font-semibold text-slate-900 dark:text-white text-sm sm:text-base">Paiement pour Achat de bien</td>
+                    <td className="!py-4 !px-4 sm:!px-5 !text-right !whitespace-nowrap tabular-nums font-semibold text-slate-900 dark:text-white text-sm sm:text-base">{baseAmount.toLocaleString('fr-FR')} Ar</td>
                   </tr>
                 )}
               </tbody>
@@ -121,16 +147,17 @@ export function FactureModal({ paiement, isAgent, onClose, onStatusChange }: Fac
           </div>
 
           <div className="flex justify-end mb-6">
-            <div className="w-full max-w-sm bg-indigo-50/70 dark:bg-indigo-950/40 rounded-xl p-5 border border-indigo-100 dark:border-indigo-900/50">
-              <div className="flex justify-between items-center text-indigo-900 dark:text-indigo-200 mb-2">
-                <span className="font-semibold text-xs sm:text-sm">{isAgent ? 'Votre Commission Nette' : 'Votre Revenu Net'}</span>
+            <div className="w-full sm:max-w-md bg-indigo-50/80 dark:bg-indigo-950/45 rounded-2xl p-5 sm:p-6 border-2 border-indigo-200/80 dark:border-indigo-800/70 shadow-sm">
+              <div className="flex justify-between items-center text-indigo-950 dark:text-indigo-100 mb-2">
+                <span className="font-bold text-sm sm:text-base uppercase tracking-wide">{isAgent ? 'Votre Commission Nette' : 'Votre Revenu Net'}</span>
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-indigo-700 dark:text-indigo-300 text-right">
+              <div className="text-3xl sm:text-4xl font-black text-indigo-700 dark:text-indigo-300 text-right tracking-tight tabular-nums">
                 {displayAmount.toLocaleString('fr-FR')} Ar
               </div>
               {paiement.est_partiel && (
-                <div className="text-right text-xs text-orange-600 dark:text-orange-400 font-bold mt-2">
-                  Reste à payer : {parseFloat(paiement.montant_restant || '0').toLocaleString('fr-FR')} Ar
+                <div className="mt-3 pt-3 border-t border-indigo-200/70 dark:border-indigo-800/60 flex items-center justify-between gap-2 text-xs sm:text-sm text-orange-700 dark:text-orange-300 bg-orange-50/90 dark:bg-orange-950/40 px-3 py-2 rounded-lg font-bold">
+                  <span>Reste à payer :</span>
+                  <span className="tabular-nums">{parseFloat(paiement.montant_restant || '0').toLocaleString('fr-FR')} Ar</span>
                 </div>
               )}
             </div>

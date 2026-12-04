@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, use } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { getContrat, updateContrat, CreerContratPayload } from "@/lib/api"
 import ContratForm from "@/components/organisms/ContratForm"
@@ -48,27 +49,41 @@ export default function ModifierContratPage({ params }: { params: Promise<{ id: 
     }
   }
 
-  if (isLoading) return <div className="agent-loading">Chargement du contrat...</div>
+  if (isLoading) {
+    return (
+      <div className="max-w-4xl mx-auto p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+        Chargement du contrat...
+      </div>
+    )
+  }
 
   return (
-    <div style={{ maxWidth: 880, margin: '0 auto' }}>
-      <button className="agent-back" onClick={() => router.back()}>
+    <div className="max-w-4xl mx-auto py-2 px-1 sm:px-0">
+      <Link
+        href="/agent/contrats"
+        className="text-sm text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-2 mb-4 w-fit transition-colors"
+      >
         <ArrowLeft size={16} /> Retour aux contrats
-      </button>
+      </Link>
 
-      {error && (
-        <div className="agent-info-box red" role="alert">
+      {!initialData && error && (
+        <div
+          role="alert"
+          className="mb-5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/50 px-4 py-3 text-sm text-rose-700 dark:text-rose-300"
+        >
           {error}
         </div>
       )}
 
       {initialData && (
-        <ContratForm 
+        <ContratForm
           title="Modifier le contrat"
+          subtitle="Mettez à jour les informations du bail ou de la vente."
           initialData={initialData}
           onSubmit={handleSubmit}
-          onCancel={() => router.back()}
+          onCancel={() => router.push("/agent/contrats")}
           isSubmitting={isSubmitting}
+          error={error}
         />
       )}
     </div>

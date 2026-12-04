@@ -1,22 +1,23 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { getPaiements, Paiement } from '@/lib/api'
 import { PaiementList } from "@/components/organisms/PaiementList"
 import { PriorityPaiements } from "@/components/organisms/PriorityPaiements"
-import { Smartphone } from 'lucide-react'
+import { Smartphone, Search, X } from 'lucide-react'
 
 export default function AgentPaiementsPage() {
   const [paiements, setPaiements] = useState<Paiement[]>([])
   const [loading, setLoading] = useState(true)
   const [filterStatut, setFilterStatut] = useState<string>('EN_ATTENTE')
   const [filterMobileMoneyOnly, setFilterMobileMoneyOnly] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
 
   const fetchPaiements = async () => {
     try {
       setLoading(true)
       const data = await getPaiements()
-      setPaiements(data)
+      setPaiements(Array.isArray(data) ? data : [])
     } catch (err) {
       console.error("Erreur chargement paiements", err)
     } finally {
@@ -36,14 +37,6 @@ export default function AgentPaiementsPage() {
 
   const mobileMoneyPendingCount = paiements.filter(isMobileMoneyPending).length
 
-  const filteredPaiements = paiements.filter(paiement => {
-    if (filterMobileMoneyOnly) {
-      return isMobileMoneyPending(paiement)
-    }
-    if (filterStatut && paiement.statut !== filterStatut) return false
-    return true
-  })
-
   const formatStatut = (s: string) => {
     const map: Record<string, string> = {
       'EN_ATTENTE': 'À valider (En attente)',
@@ -55,6 +48,54 @@ export default function AgentPaiementsPage() {
     }
     return map[s] || s
   }
+
+  const filteredPaiements = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return paiements.filter(paiement => {
+      if (filterMobileMoneyOnly) {
+        if (!isMobileMoneyPending(paiement)) return false
+      } else if (filterStatut && paiement.statut !== filterStatut) {
+        return false
+      }
+
+      if (q) {
+        const echeanceDate = paiement.date_echeance ? new Date(paiement.date_echeance) : null
+        const echeanceMois = echeanceDate && !isNaN(echeanceDate.getTime())
+          ? echeanceDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+          : ''
+        const echeanceJour = echeanceDate && !isNaN(echeanceDate.getTime())
+          ? echeanceDate.toLocaleDateString('fr-FR')
+          : ''
+        const searchStr = [
+          paiement.bien_titre,
+          paiement.locataire_nom,
+          paiement.proprietaire_nom,
+          paiement.reference,
+          paiement.demande_en_cours?.reference,
+          paiement.mode_paiement,
+          paiement.demande_en_cours?.moyen_paiement,
+          paiement.message_mois,
+          paiement.date_echeance,
+          echeanceMois,
+          echeanceJour,
+          paiement.statut,
+          formatStatut(paiement.statut),
+          paiement.montant_attendu,
+          paiement.montant,
+          paiement.montant_paye,
+          paiement.id !== undefined ? `#${paiement.id}` : '',
+          paiement.id !== undefined ? String(paiement.id) : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+
+        if (!searchStr.includes(q)) return false
+      }
+
+      return true
+    })
+  }, [paiements, filterMobileMoneyOnly, filterStatut, searchQuery])
 
   return (
     <>
@@ -150,6 +191,40 @@ export default function AgentPaiementsPage() {
               {uniqueStatuts.map(s => <option key={s} value={s}>{formatStatut(s)}</option>)}
             </select>
           </div>
+        </div>
+
+        <div className="agent-toolbar" style={{ marginBottom: 16 }}>
+          <div className="agent-search">
+            <Search size={16} />
+            <input
+              type="text"
+              placeholder="Rechercher par bien, locataire, référence, mois ou mode..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Rechercher un paiement"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Effacer la recherche"
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  color: '#9aa3b0',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  padding: 2,
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <span className="agent-badge neutre">
+            {filteredPaiements.length} paiement{filteredPaiements.length > 1 ? 's' : ''}
+          </span>
         </div>
 
         {loading ? (
