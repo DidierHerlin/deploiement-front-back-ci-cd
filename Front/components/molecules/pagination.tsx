@@ -1,5 +1,8 @@
+'use client'
+
 import React from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useTranslation } from '@/lib/i18n'
 
 type PaginationProps = {
   currentPage: number
@@ -8,6 +11,7 @@ type PaginationProps = {
 }
 
 export function Pagination({ currentPage, totalPages, onPageChange }: PaginationProps) {
+  const { t } = useTranslation()
   if (totalPages <= 1) return null;
 
   return (
@@ -26,12 +30,12 @@ export function Pagination({ currentPage, totalPages, onPageChange }: Pagination
           cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
           color: currentPage === 1 ? '#94a3b8' : '#334155'
         }}
-        aria-label="Page précédente"
+        aria-label={t('common.prev_page', 'Page précédente')}
       >
         <ChevronLeft size={16} />
       </button>
       <span style={{ fontSize: '13px', color: '#64748b', margin: '0 4px' }}>
-        Page {currentPage} sur {totalPages}
+        {t('common.page_label', 'Page')} {currentPage} {t('common.of_label', 'sur')} {totalPages}
       </span>
       <button
         onClick={() => onPageChange(currentPage + 1)}
@@ -47,7 +51,7 @@ export function Pagination({ currentPage, totalPages, onPageChange }: Pagination
           cursor: currentPage === totalPages ? 'not-allowed' : 'pointer',
           color: currentPage === totalPages ? '#94a3b8' : '#334155'
         }}
-        aria-label="Page suivante"
+        aria-label={t('common.next_page', 'Page suivante')}
       >
         <ChevronRight size={16} />
       </button>

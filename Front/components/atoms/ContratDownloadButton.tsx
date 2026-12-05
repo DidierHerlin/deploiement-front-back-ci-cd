@@ -3,6 +3,7 @@
 import React, { useState } from 'react'
 import { FileDown, Loader2, Check, AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { useTranslation } from '@/lib/i18n'
 
 export type ContratButtonVariant = 'primary' | 'emerald' | 'outline' | 'ghost' | 'icon'
 export type ContratButtonSize = 'sm' | 'md' | 'lg'
@@ -34,16 +35,23 @@ export function ContratDownloadButton({
   iconOnly = false,
   showBadge = false
 }: ContratDownloadButtonProps) {
+  const { t } = useTranslation()
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const isLocation = typeContrat === 'LOCATION'
 
-  const defaultLabel = label || (isLocation ? 'Télécharger le bail' : "Télécharger le contrat")
-  const buttonTitle = isLocation 
-    ? `Télécharger le contrat de bail (PDF) #${contratId}` 
-    : `Télécharger le contrat de vente immobilière (PDF) #${contratId}`
+  const defaultLabel =
+    label ||
+    (isLocation
+      ? t('locataire_pages.contrat.download_lease_btn', 'Télécharger le bail')
+      : t('locataire_pages.contrat.download_contract_btn', 'Télécharger le contrat'))
+  const buttonTitle = `${
+    isLocation
+      ? t('locataire_pages.contrat.download_lease_tooltip', 'Télécharger le contrat de bail (PDF)')
+      : t('locataire_pages.contrat.download_sale_tooltip', 'Télécharger le contrat de vente immobilière (PDF)')
+  } #${contratId}`
 
   const handleDownload = async (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -81,18 +89,24 @@ export function ContratDownloadButton({
 
       setSuccess(true)
       toast.success(
-        isLocation 
-          ? `Bail de location #${contratId} téléchargé avec succès !` 
-          : `Contrat de vente #${contratId} téléchargé avec succès !`
+        `${
+          isLocation
+            ? t('locataire_pages.contrat.toast_lease_prefix', 'Bail de location')
+            : t('locataire_pages.contrat.toast_sale_prefix', 'Contrat de vente')
+        } #${contratId} ${t('locataire_pages.contrat.toast_downloaded_suffix', 'téléchargé avec succès !')}`
       )
 
       setTimeout(() => {
         setSuccess(false)
       }, 2500)
     } catch (err: any) {
-      const errMsg = err.message || 'Impossible de générer le document PDF.'
+      const errMsg =
+        err.message ||
+        t('locataire_pages.contrat.pdf_generation_error', 'Impossible de générer le document PDF.')
       setError(errMsg)
-      toast.error(`Erreur téléchargement contrat #${contratId}: ${errMsg}`)
+      toast.error(
+        `${t('locataire_pages.contrat.download_error_prefix', 'Erreur téléchargement contrat')} #${contratId}: ${errMsg}`
+      )
     } finally {
       setLoading(false) 
     }
@@ -148,7 +162,11 @@ export function ContratDownloadButton({
 
         {!isIconOnly && (
           <span className="font-semibold tracking-wide">
-            {loading ? 'Génération...' : success ? 'Téléchargé !' : defaultLabel}
+            {loading
+              ? t('locataire_pages.contrat.generating_pdf', 'Génération...')
+              : success
+              ? t('locataire_pages.contrat.downloaded_pdf', 'Téléchargé !')
+              : defaultLabel}
           </span>
         )}
 

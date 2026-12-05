@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { PaiementStatusBadge } from './paiement_PaiementStatusBadge'
+import { LanguageProvider } from '@/lib/i18n'
 
 describe('PaiementStatusBadge - Affichage du statut des paiements', () => {
   it('affiche "Résilié" au lieu de "Annulé" lorsque le contrat associé est résilié (statut RESILIE)', () => {
@@ -55,5 +56,39 @@ describe('PaiementStatusBadge - Affichage du statut des paiements', () => {
     render(<PaiementStatusBadge statut="PAYE" isMobileMoneyPending={true} />)
     expect(screen.getByText('Payé')).toBeDefined()
     expect(screen.queryByText('À vérifier (Mobile Money)')).toBeNull()
+  })
+})
+
+describe('PaiementStatusBadge i18n (EN)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('immoconnect_lang', 'en')
+  })
+
+  it('traduit tous les statuts et le badge Mobile Money en anglais', () => {
+    const { rerender } = render(
+      <LanguageProvider>
+        <PaiementStatusBadge statut="PAYE" />
+      </LanguageProvider>
+    )
+    expect(screen.getByText('Paid')).toBeDefined()
+
+    rerender(<LanguageProvider><PaiementStatusBadge statut="EN_ATTENTE" /></LanguageProvider>)
+    expect(screen.getByText('Pending')).toBeDefined()
+
+    rerender(<LanguageProvider><PaiementStatusBadge statut="PARTIEL" /></LanguageProvider>)
+    expect(screen.getByText('Partial')).toBeDefined()
+
+    rerender(<LanguageProvider><PaiementStatusBadge statut="EN_RETARD" /></LanguageProvider>)
+    expect(screen.getByText('Overdue')).toBeDefined()
+
+    rerender(<LanguageProvider><PaiementStatusBadge statut="ANNULE" contratStatut="ACTIF" /></LanguageProvider>)
+    expect(screen.getByText('Cancelled')).toBeDefined()
+
+    rerender(<LanguageProvider><PaiementStatusBadge statut="ANNULE" contratStatut="RESILIE" /></LanguageProvider>)
+    expect(screen.getByText('Terminated')).toBeDefined()
+
+    rerender(<LanguageProvider><PaiementStatusBadge statut="EN_ATTENTE" isMobileMoneyPending={true} /></LanguageProvider>)
+    expect(screen.getByText('Pending verification (Mobile Money)')).toBeDefined()
   })
 })

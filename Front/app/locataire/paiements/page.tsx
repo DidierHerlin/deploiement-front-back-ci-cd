@@ -13,7 +13,6 @@ import { ProfileModal } from "@/components/organisms/ProfileModal"
 import { PaiementHeader } from "@/components/organisms/PaiementHeader"
 import { PaiementStats } from "@/components/molecules/PaiementStats"
 import { PaiementList } from "@/components/organisms/PaiementList"
-import { formatMontantAr } from "@/lib/utils"
 import { NotificationList } from "@/components/organisms/NotificationList"
 import { DemandePaiementModal } from "@/components/organisms/DemandePaiementModal"
 import { DemandesPaiementList } from "@/components/organisms/DemandesPaiementList"
@@ -103,7 +102,7 @@ export default function PaiementsPage() {
             </div>
           ) : error ? (
             <div style={{ padding: '3rem', textAlign: 'center', color: 'red' }}>
-              <p>{error}</p>
+              <p>{error === '__UNKNOWN_ERROR__' ? t('common.error_occurred', 'Une erreur est survenue.') : error}</p>
             </div>
           ) : (
             <>
@@ -112,11 +111,13 @@ export default function PaiementsPage() {
                 const invoice = facturesEligibles[0];
                 const period = invoice.date_echeance 
                   ? new Date(invoice.date_echeance).toLocaleDateString(lang === 'en' ? 'en-US' : 'fr-FR', { month: 'long', year: 'numeric' }) 
-                  : (lang === 'en' ? 'this month' : 'ce mois');
-                const amountText = formatMontantAr(invoice.montant_attendu || invoice.montant || 0);
-                const descText = lang === 'en'
-                  ? `Your priority due rent for ${period} (${amountText}) can be paid immediately via MVola, Orange Money, or Airtel Money.`
-                  : `Votre échéance prioritaire pour ${period} (${amountText}) est prête à être réglée exclusivement par MVola, Orange Money ou Airtel Money.`;
+                  : t('locataire_pages.paiements.this_month', 'ce mois');
+                const rawAmount = parseFloat(String(invoice.montant_attendu || invoice.montant || 0)).toLocaleString('fr-FR', { maximumFractionDigits: 0 });
+                const descText = t(
+                  'locataire_pages.paiements.eligible_desc',
+                  `Votre échéance prioritaire pour ${period} (${rawAmount} Ar) est prête à être réglée exclusivement par MVola, Orange Money ou Airtel Money.`,
+                  { period, amount: rawAmount }
+                );
 
                 return (
                   <div className="bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/50 rounded-2xl p-4 sm:p-5 mb-6 flex items-center justify-between gap-4 flex-wrap">
@@ -186,7 +187,7 @@ export default function PaiementsPage() {
                     }`}
                   >
                     {demandes.length}
-                    {pendingDemandesCount > 0 && ` (${pendingDemandesCount} en attente)`}
+                    {pendingDemandesCount > 0 && ` ${t('locataire_pages.paiements.pending_count', `(${pendingDemandesCount} en attente)`, { count: pendingDemandesCount })}`}
                   </span>
                 </button>
               </div>

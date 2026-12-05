@@ -100,4 +100,30 @@ describe('ContratDetails', () => {
     expect(screen.getByText(/250\s*000\s*000 Ar/)).toBeDefined()
     expect(screen.getByText('Vendu')).toBeDefined()
   })
+
+  it('traduit tous les libellés du modal en anglais lorsque la langue est EN', () => {
+    localStorage.setItem('immoconnect_lang', 'en')
+
+    renderModal(
+      makeContrat({
+        id: 24,
+        bien_type: 'APPARTEMENT',
+        type_contrat: 'ACHAT',
+        loyer: null,
+        depot_garantie: null,
+        prix: '250000000.00',
+        date_fin: null,
+        statut: 'VENDU',
+      })
+    )
+
+    expect(screen.getByText(/Contract details #24/i)).toBeDefined()
+    expect(screen.getByText('Purchase date')).toBeDefined()
+    expect(screen.getByText('Apartment')).toBeDefined()
+    expect(screen.getByText('Per property file')).toBeDefined()
+    expect(screen.getByText('Sale price')).toBeDefined()
+    expect(screen.getByText('Sold')).toBeDefined()
+    expect(screen.getByRole('button', { name: /Download property sale contract \(PDF\) #24/i })).toBeDefined()
+    expect(screen.getAllByRole('button', { name: /Close/i }).length).toBe(2)
+  })
 })

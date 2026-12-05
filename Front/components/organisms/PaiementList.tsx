@@ -19,7 +19,8 @@ interface PaiementListProps {
 }
 
 export function PaiementList({ paiements: initialPaiements, contrats = [], onUpdate, onDemanderPaiement }: PaiementListProps) {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
+  const dateLocale = lang === 'en' ? 'en-US' : 'fr-FR';
   const pathname = usePathname();
   const isAgent = pathname?.includes('/agent') || pathname?.includes('/admin');
   const isLocataire = pathname?.includes('/locataire') || !isAgent;
@@ -113,7 +114,11 @@ export function PaiementList({ paiements: initialPaiements, contrats = [], onUpd
       <div className="panel-header">
         <div>
           <h2 className="text-slate-900 dark:text-white font-bold text-base m-0">{t("proprietaire_pages.paiements.list_title", "Historique des paiements")}</h2>
-          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">{t("proprietaire_pages.paiements.list_sub", "Suivez l'état de vos loyers et téléchargez vos quittances ")}</p>
+          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">
+            {isLocataire
+              ? t("locataire_pages.paiements.list_sub", "Suivez l'état de vos loyers et téléchargez vos quittances")
+              : t("proprietaire_pages.paiements.list_sub", "Suivez l'état de vos loyers et téléchargez vos quittances")}
+          </p>
         </div>
       </div>
       
@@ -151,11 +156,11 @@ export function PaiementList({ paiements: initialPaiements, contrats = [], onUpd
                     <tr key={paiement.id} className="border-b border-slate-100 dark:border-slate-800/80 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                       <td className="py-3 px-3">
                         <strong className="text-slate-900 dark:text-white font-medium text-xs sm:text-sm">
-                          {paiement.date_echeance ? new Date(paiement.date_echeance).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : '-'}
+                          {paiement.date_echeance ? new Date(paiement.date_echeance).toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' }) : '-'}
                         </strong>
                         <br/>
                         <small className="text-slate-400 dark:text-slate-500 text-[11px]">
-                          {t("dashboard.common.due_on", "Prévu le")} {paiement.date_echeance ? new Date(paiement.date_echeance).toLocaleDateString('fr-FR') : '-'}
+                          {t("dashboard.common.due_on", "Prévu le")} {paiement.date_echeance ? new Date(paiement.date_echeance).toLocaleDateString(dateLocale) : '-'}
                         </small>
                       </td>
                       <td className="py-3 px-3 text-slate-800 dark:text-slate-200 text-xs sm:text-sm">{paiement.bien_titre || '-'}</td>
@@ -189,7 +194,7 @@ export function PaiementList({ paiements: initialPaiements, contrats = [], onUpd
                             </span>
                             {(paiement.demande_en_cours?.reference || paiement.reference) && (
                               <div style={{ fontSize: '10px', color: '#047857', marginTop: '2px', fontFamily: 'monospace' }}>
-                                Réf: {paiement.demande_en_cours?.reference || paiement.reference}
+                                {t("common.ref_short", "Réf")}: {paiement.demande_en_cours?.reference || paiement.reference}
                               </div>
                             )}
                           </div>
@@ -214,7 +219,7 @@ export function PaiementList({ paiements: initialPaiements, contrats = [], onUpd
                               className="outline-button dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-700 px-3 py-1.5 text-xs inline-flex items-center gap-1.5 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
                               title={t("forms.view_invoice", "Consulter les détails de la facture")}
                             >
-                              <Eye size={14} /> {t("forms.view", "Visualiser")}
+                              <Eye size={14} /> {t("forms.view", "Voir")}
                             </button>
 
                             {isAgent && paiement.statut === 'EN_ATTENTE' && (['MVOLA', 'ORANGE_MONEY', 'AIRTEL_MONEY'].includes(paiement.mode_paiement || '') || !!paiement.demande_en_cours) && (

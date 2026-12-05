@@ -7,6 +7,7 @@ import { ContratStatusBadge } from "@/components/atoms/ContratStatusBadge";
 import { ContratDownloadButton } from "@/components/atoms/ContratDownloadButton";
 import { Pagination } from "@/components/molecules/pagination";
 import { useTranslation } from '@/lib/i18n';
+import { translatePropertyType } from '@/lib/utils';
 
 interface ContratListProps {
   contrats: Contrat[];
@@ -18,13 +19,14 @@ interface ContratListProps {
 
 const ITEMS_PER_PAGE = 5;
 
-const formatDate = (dateStr?: string | null) => {
+const formatDate = (dateStr?: string | null, lang: string = 'fr') => {
+  const locale = lang === 'en' ? 'en-US' : 'fr-FR';
   if (!dateStr) return '-';
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
     const [year, month, day] = dateStr.split('-').map(Number);
-    return new Date(year, month - 1, day).toLocaleDateString('fr-FR');
+    return new Date(year, month - 1, day).toLocaleDateString(locale);
   }
-  return new Date(dateStr).toLocaleDateString('fr-FR');
+  return new Date(dateStr).toLocaleDateString(locale);
 };
 
 export function ContratList({
@@ -34,7 +36,7 @@ export function ContratList({
   showHeader = true,
   emptyMessage,
 }: ContratListProps) {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const [currentPage, setCurrentPage] = useState(1);
   const [prevContrats, setPrevContrats] = useState(contrats);
 
@@ -72,16 +74,16 @@ export function ContratList({
         <table>
           <thead>
             <tr>
-              <th>{t("admin.contrats.col_property", "BIEN")}</th>
-              <th>{t("admin.contrats.col_type", "TYPE")}</th>
-              <th>{t("admin.contrats.col_start_date", "DATE DE DÉBUT")}</th>
-              <th>
+              <th className="uppercase">{t("admin.contrats.col_property", "BIEN")}</th>
+              <th className="uppercase">{t("admin.contrats.col_type", "TYPE")}</th>
+              <th className="uppercase">{t("admin.contrats.col_start_date", "DATE DE DÉBUT")}</th>
+              <th className="uppercase">
                 {showHeader
-                  ? t("locataire_pages.contrat.card_rent", "LOYER")
+                  ? t("locataire_pages.contrat.col_rent", "LOYER")
                   : t("proprietaire_pages.contrats.col_amount", "MONTANT")}
               </th>
-              <th>{t("admin.contrats.col_status", "STATUT")}</th>
-              <th>{t("admin.contrats.col_actions", "ACTIONS")}</th>
+              <th className="uppercase">{t("admin.contrats.col_status", "STATUT")}</th>
+              <th className="uppercase">{t("admin.contrats.col_actions", "ACTIONS")}</th>
             </tr>
           </thead>
           <tbody>
@@ -112,14 +114,14 @@ export function ContratList({
                     </div>
                   </td>
                   <td>
-                    <span>{contrat.bien_type || t("dashboard.common.not_specified", 'Non spécifié')}</span>
+                    <span>{translatePropertyType(contrat.bien_type, t, true)}</span>
                     {contrat.type_contrat && (
                       <small className="block text-[10px] text-slate-400 dark:text-slate-500">
                         {contractTypeLabel}
                       </small>
                     )}
                   </td>
-                  <td>{formatDate(contrat.date_debut)}</td>
+                  <td>{formatDate(contrat.date_debut, lang)}</td>
                   <td>
                     <strong>
                       {montant

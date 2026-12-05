@@ -159,7 +159,7 @@ export function DemandesPaiementList({
       <div className="panel-header">
         <div>
           <h2 className="text-slate-900 dark:text-white font-bold text-base m-0">{t('locataire_pages.paiements.pending_requests_title', 'Mes demandes de paiement Mobile Money')}</h2>
-          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">{t('locataire_pages.paiements.header_subtitle', "Consultez l'historique et l'état d'avancement de vos demandes de règlement")}</p>
+          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">{t('locataire_pages.paiements.requests_subtitle', "Consultez l'historique et l'état d'avancement de vos demandes de règlement")}</p>
         </div>
       </div>
 
@@ -185,10 +185,10 @@ export function DemandesPaiementList({
           <table>
             <thead>
               <tr className="border-b border-slate-100 dark:border-slate-800">
-                <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('admin.reporting.col_echeance', 'DATE DE DEMANDE')}</th>
-                <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('admin.paiements.col_property', 'BIEN & FACTURE')}</th>
-                <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('admin.paiements.col_mode', 'OPÉRATEUR')}</th>
-                <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('admin.paiements.num_mobile_money', 'TÉLÉPHONE / RÉFÉRENCE')}</th>
+                <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('locataire_pages.paiements.col_request_date', 'DATE DE DEMANDE')}</th>
+                <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('locataire_pages.paiements.col_property_invoice', 'BIEN & FACTURE')}</th>
+                <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('locataire_pages.paiements.col_operator', 'OPÉRATEUR')}</th>
+                <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('locataire_pages.paiements.col_phone_ref', 'TÉLÉPHONE / RÉFÉRENCE')}</th>
                 <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('admin.paiements.col_amount', 'MONTANT')}</th>
                 <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('admin.paiements.col_status', 'STATUT')}</th>
                 <th className="text-xs uppercase text-slate-400 font-semibold py-3 px-3 text-left">{t('admin.paiements.col_actions', 'ACTION')}</th>
@@ -217,7 +217,7 @@ export function DemandesPaiementList({
                     <strong className="text-slate-900 dark:text-white font-medium text-xs sm:text-sm">{d.bien_titre}</strong>
                     <br />
                     <small className="text-slate-500 dark:text-slate-400 text-xs">
-                      {d.mois_echeance_facture || 'Échéance à venir'}
+                      {d.mois_echeance_facture || t('locataire_pages.paiements.upcoming_due', 'Échéance à venir')}
                     </small>
                   </td>
                   <td className="py-3 px-3">{getProviderBadge(d.moyen_paiement)}</td>
@@ -225,7 +225,7 @@ export function DemandesPaiementList({
                     <div className="text-slate-800 dark:text-slate-200 text-xs sm:text-sm">{d.telephone || '-'}</div>
                     {d.reference && (
                       <small className="text-slate-500 dark:text-slate-400 text-xs font-mono">
-                        Réf: {d.reference}
+                        {t('common.ref_short', 'Réf')}: {d.reference}
                       </small>
                     )}
                   </td>

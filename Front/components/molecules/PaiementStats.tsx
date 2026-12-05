@@ -1,4 +1,7 @@
+'use client'
+
 import { Paiement, PaiementStatsData } from '@/lib/api'
+import { useTranslation } from '@/lib/i18n'
 
 export type PaiementStatsProps = {
   paiements: Paiement[]
@@ -8,6 +11,7 @@ export type PaiementStatsProps = {
 }
 
 export function PaiementStats({ paiements, user, userId, stats }: PaiementStatsProps) {
+  const { t } = useTranslation()
   // 1. Filtrer les factures en fonction de l'identifiant (id) de l'utilisateur connecté
   const currentUserId = userId ?? user?.id
 
@@ -76,24 +80,24 @@ export function PaiementStats({ paiements, user, userId, stats }: PaiementStatsP
     <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5">
       
       <div className="bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs transition-colors">
-        <p className="m-0 text-sm font-medium text-slate-500 dark:text-slate-400">Total des paiements</p>
+        <p className="m-0 text-sm font-medium text-slate-500 dark:text-slate-400">{t('locataire_pages.paiements.stats_total', 'Total des paiements')}</p>
         <p className="mt-2.5 mb-0 text-2xl font-bold text-slate-900 dark:text-white">{total}</p>
         <div className="mt-2.5 flex flex-wrap gap-2.5 text-xs font-semibold">
-          <span className="text-emerald-600 dark:text-emerald-400">{countPaye} payés</span>
-          <span className="text-amber-600 dark:text-amber-400">{countAttente} en attente</span>
-          <span className="text-rose-600 dark:text-rose-400">{countRetard} en retard</span>
+          <span className="text-emerald-600 dark:text-emerald-400">{countPaye} {t('locataire_pages.paiements.stats_paid_count', 'payés')}</span>
+          <span className="text-amber-600 dark:text-amber-400">{countAttente} {t('locataire_pages.paiements.stats_pending_count', 'en attente')}</span>
+          <span className="text-rose-600 dark:text-rose-400">{countRetard} {t('locataire_pages.paiements.stats_overdue_count', 'en retard')}</span>
         </div>
       </div>
 
       <div className="bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs transition-colors">
-        <p className="m-0 text-sm font-medium text-slate-500 dark:text-slate-400">Montant total encaissé</p>
+        <p className="m-0 text-sm font-medium text-slate-500 dark:text-slate-400">{t('locataire_pages.paiements.stats_collected', 'Montant total encaissé')}</p>
         <p className="mt-2.5 mb-0 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{formatMontant(totalEncaisse)}</p>
       </div>
 
       <div className="bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs transition-colors">
-        <p className="m-0 text-sm font-medium text-slate-500 dark:text-slate-400">Montant restant à payer</p>
+        <p className="m-0 text-sm font-medium text-slate-500 dark:text-slate-400">{t('locataire_pages.paiements.stats_remaining', 'Montant restant à payer')}</p>
         <p className="mt-2.5 mb-0 text-2xl font-bold text-rose-600 dark:text-rose-400">{formatMontant(montantRestant)}</p>
-        <p className="mt-1 mb-0 text-xs text-slate-500 dark:text-slate-400">(Inclut les retards et paiements partiels)</p>
+        <p className="mt-1 mb-0 text-xs text-slate-500 dark:text-slate-400">{t('locataire_pages.paiements.stats_remaining_note', '(Inclut les retards et paiements partiels)')}</p>
       </div>
       
     </div>

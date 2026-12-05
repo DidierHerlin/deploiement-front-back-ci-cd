@@ -6,6 +6,7 @@ import { Contrat } from '@/lib/api';
 import { ContratStatusBadge } from "@/components/atoms/ContratStatusBadge";
 import { ContratDownloadButton } from "@/components/atoms/ContratDownloadButton";
 import { useTranslation } from '@/lib/i18n';
+import { translatePropertyType } from '@/lib/utils';
 
 interface ContratDetailsProps {
   contrat: Contrat;
@@ -65,7 +66,7 @@ export function ContratDetails({ contrat, onClose }: ContratDetailsProps) {
               <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.ref', 'Référence')}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">#{contrat.id}</strong></div>
               <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.type', 'Type')}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{isLocation ? t('types.location', 'Location') : t('types.sale', 'Achat')}</strong></div>
               <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.status', 'Statut')}</span><ContratStatusBadge statut={contrat.statut} /></div>
-              <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{isLocation ? t('locataire_pages.contrat.start_date', 'Date de début') : "Date d'achat"}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{formatDate(contrat.date_debut)}</strong></div>
+              <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{isLocation ? t('locataire_pages.contrat.start_date', 'Date de début') : t('locataire_pages.contrat.purchase_date', "Date d'achat")}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{formatDate(contrat.date_debut)}</strong></div>
               {isLocation && <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.end_date', 'Date de fin')}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{formatDate(contrat.date_fin)}</strong></div>}
             </div>
           </div>
@@ -76,8 +77,8 @@ export function ContratDetails({ contrat, onClose }: ContratDetailsProps) {
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
               <div className="sm:col-span-2 min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.property_title', 'Titre')}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{contrat.bien_titre}</strong></div>
-              <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.property_type', 'Type')}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{contrat.bien_type}</strong></div>
-              <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.property_address', 'Adresse')}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">Selon dossier du bien</strong></div>
+              <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.property_type', 'Type')}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{translatePropertyType(contrat.bien_type, t)}</strong></div>
+              <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.property_address', 'Adresse')}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{t('locataire_pages.contrat.address_from_file', 'Selon dossier du bien')}</strong></div>
             </div>
           </div>
 
@@ -92,7 +93,7 @@ export function ContratDetails({ contrat, onClose }: ContratDetailsProps) {
                   <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.card_deposit', 'Dépôt de garantie')}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{formatMontant(contrat.depot_garantie)}</strong></div>
                 </>
               ) : (
-                <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">Prix de vente</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{formatMontant(contrat.prix)}</strong></div>
+                <div className="min-w-0"><span className="text-slate-500 dark:text-slate-400 text-xs block mb-1">{t('locataire_pages.contrat.sale_price', 'Prix de vente')}</span><strong className="text-slate-900 dark:text-slate-100 font-semibold text-sm block break-words">{formatMontant(contrat.prix)}</strong></div>
               )}
             </div>
           </div>

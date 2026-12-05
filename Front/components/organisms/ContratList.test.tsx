@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react'
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ContratList } from './ContratList'
+import { LanguageProvider } from '@/lib/i18n'
 import { Contrat } from '@/lib/api'
 
 const makeContrat = (id: number, overrides: Partial<Contrat> = {}): Contrat => ({
@@ -93,5 +94,67 @@ describe('ContratList', () => {
     expect(screen.getByText('Résilié')).toBeDefined()
     expect(screen.getByText('Vendu')).toBeDefined()
     expect(screen.getByText(/150\s*000\s*000 Ar/)).toBeDefined()
+  })
+})
+
+describe('ContratList i18n (EN)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('immoconnect_lang', 'en')
+  })
+
+  it('traduit intégralement les en-têtes, types de bien, statuts, actions et pagination en anglais', () => {
+    const contrats = [
+      makeContrat(1, { bien_type: 'APPARTEMENT', statut: 'ACTIF' }),
+      makeContrat(2, { bien_type: 'MAISON', statut: 'RESILIE' }),
+      makeContrat(3, { bien_type: 'STUDIO', statut: 'EXPIRE' }),
+      makeContrat(4, { bien_type: 'VILLA', statut: 'EN_ATTENTE' }),
+      makeContrat(5, { bien_type: 'TERRAIN', statut: 'TERMINE' }),
+      makeContrat(6, { bien_type: 'BUREAU', statut: 'ACTIF' }),
+    ]
+
+    render(
+      <LanguageProvider>
+        <ContratList contrats={contrats} onViewDetails={vi.fn()} />
+      </LanguageProvider>
+    )
+
+    // Card header
+    expect(screen.getByText('My rental agreements')).toBeDefined()
+    expect(screen.getByText('List of all your contracts and leases')).toBeDefined()
+
+    // Uppercase column headers
+    expect(screen.getByText('ASSOCIATED PROPERTY')).toBeDefined()
+    expect(screen.getByText('CONTRACT TYPE')).toBeDefined()
+    expect(screen.getByText('START DATE')).toBeDefined()
+    expect(screen.getByText('MONTHLY RENT')).toBeDefined()
+    expect(screen.getByText('STATUS')).toBeDefined()
+    expect(screen.getByText('ACTIONS')).toBeDefined()
+
+    // Property types & statuses (page 1)
+    expect(screen.getByText('APARTMENT')).toBeDefined()
+    expect(screen.getByText('HOUSE')).toBeDefined()
+    expect(screen.getByText('STUDIO')).toBeDefined()
+    expect(screen.getByText('VILLA')).toBeDefined()
+    expect(screen.getByText('LAND')).toBeDefined()
+
+    expect(screen.getByText('Active')).toBeDefined()
+    expect(screen.getByText('Terminated')).toBeDefined()
+    expect(screen.getByText('Expired')).toBeDefined()
+    expect(screen.getByText('Pending')).toBeDefined()
+    expect(screen.getByText('Ended')).toBeDefined()
+
+    // Actions & tooltips
+    expect(screen.getAllByRole('button', { name: 'View' }).length).toBe(5)
+    expect(
+      screen.getByRole('button', { name: 'Download lease contract (PDF) #1' })
+    ).toBeDefined()
+
+    // Pagination EN + page 2 check (OFFICE)
+    expect(screen.getByText('Page 1 of 2')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('Page 2 of 2')).toBeDefined()
+    expect(screen.getByText('OFFICE')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDefined()
   })
 })

@@ -5,12 +5,14 @@ import { Notification, markNotificationsAsRead } from '@/lib/api';
 import { CalendarDays, AlertTriangle, FileText, CheckCircle2, Info } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useTranslation } from '@/lib/i18n';
 
 interface NotificationListProps {
   notifications: Notification[];
 }
 
 export function NotificationList({ notifications }: NotificationListProps) {
+  const { t, lang } = useTranslation();
   const router = useRouter();
 
   if (!notifications || notifications.length === 0) {
@@ -60,7 +62,7 @@ export function NotificationList({ notifications }: NotificationListProps) {
          } catch (e: any) {
            const isIDM = e.message && (e.message.includes('Failed to fetch') || e.message.includes('NetworkError') || e.name === 'TypeError');
            if (!isIDM) {
-             alert("Erreur de téléchargement du document.");
+             alert(t('notifications.download_error', 'Erreur lors du téléchargement du document.'));
            } else {
              console.log("Téléchargement intercepté par un gestionnaire externe (ex: IDM).");
            }
@@ -81,8 +83,8 @@ export function NotificationList({ notifications }: NotificationListProps) {
     <section className="panel notifications-section" style={{ marginTop: '20px' }}>
       <div className="panel-header">
         <div>
-          <h2>Mes notifications</h2>
-          <p>Les informations importantes concernant votre dossier</p>
+          <h2>{t('locataire_pages.paiements.notifications_title', 'Mes notifications')}</h2>
+          <p>{t('locataire_pages.paiements.notifications_sub', 'Les informations importantes concernant votre dossier')}</p>
         </div>
       </div>
       <div className="notification-row">
@@ -99,7 +101,7 @@ export function NotificationList({ notifications }: NotificationListProps) {
               <div>
                 <strong>{item.titre || item.type_display || item.type}</strong>
                 <p>{item.message}</p>
-                <small>{new Date(item.date_creation).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
+                <small>{new Date(item.date_creation).toLocaleDateString(lang === 'en' ? 'en-US' : 'fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
               </div>
             </div>
           )

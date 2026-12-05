@@ -67,7 +67,7 @@ export function LocataireSidebar({ mobileNav, setMobileNav, activeHref, user }: 
         </button>
       </div>
 
-      <nav className="main-nav" aria-label="Navigation locataire">
+      <nav className="main-nav" aria-label={t("dashboard.topbar.tenant_nav", "Navigation locataire")}>
         {navItems.map(({ label, icon: Icon, href }) => (
           <Link key={href} href={href} className={activeHref === href ? 'active' : ''} onClick={() => setMobileNav(false)}>
             <Icon size={18} /><span>{getNavLabel(href, label)}</span>

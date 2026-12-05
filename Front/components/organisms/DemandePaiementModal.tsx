@@ -29,7 +29,7 @@ export function DemandePaiementModal({
   onClose,
   onSuccess,
 }: DemandePaiementModalProps) {
-  const { t } = useTranslation()
+  const { t, lang } = useTranslation()
   const [selectedFacture, setSelectedFacture] = useState<Paiement | null>(
     initialFacture || (facturesEligibles.length > 0 ? facturesEligibles[0] : null)
   )
@@ -157,19 +157,19 @@ export function DemandePaiementModal({
 
               <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-4 text-left mb-5 text-xs sm:text-sm space-y-2">
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-500 dark:text-slate-400">Numéro de demande :</span>
+                  <span className="text-slate-500 dark:text-slate-400">{t('locataire_pages.paiements.request_number_label', 'Numéro de demande')} :</span>
                   <strong className="text-slate-900 dark:text-slate-100">#{successDemande.id}</strong>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-500 dark:text-slate-400">Bien concerné :</span>
+                  <span className="text-slate-500 dark:text-slate-400">{t('locataire_pages.paiements.property_label', 'Bien concerné')} :</span>
                   <strong className="text-slate-900 dark:text-slate-100">{successDemande.bien_titre}</strong>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-500 dark:text-slate-400">Mois d'échéance :</span>
+                  <span className="text-slate-500 dark:text-slate-400">{t('locataire_pages.paiements.due_month_label', "Mois d'échéance")} :</span>
                   <strong className="text-slate-900 dark:text-slate-100">{successDemande.mois_echeance_facture}</strong>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-500 dark:text-slate-400">Moyen de paiement :</span>
+                  <span className="text-slate-500 dark:text-slate-400">{t('locataire_pages.paiements.payment_method_label', 'Moyen de paiement')} :</span>
                   <span
                     className={`font-semibold ${
                       successDemande.moyen_paiement === 'MVOLA'
@@ -184,18 +184,18 @@ export function DemandePaiementModal({
                 </div>
                 {successDemande.telephone && (
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-500 dark:text-slate-400">Téléphone :</span>
+                    <span className="text-slate-500 dark:text-slate-400">{t('locataire_pages.paiements.phone_short_label', 'Téléphone')} :</span>
                     <strong className="text-slate-900 dark:text-slate-100">{successDemande.telephone}</strong>
                   </div>
                 )}
                 {successDemande.reference && (
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-500 dark:text-slate-400">Référence transaction :</span>
+                    <span className="text-slate-500 dark:text-slate-400">{t('locataire_pages.paiements.tx_ref_label', 'Référence transaction')} :</span>
                     <strong className="text-slate-900 dark:text-slate-100">{successDemande.reference}</strong>
                   </div>
                 )}
                 <div className="flex justify-between items-center pt-2 border-t border-dashed border-slate-200 dark:border-slate-800">
-                  <span className="text-slate-500 dark:text-slate-400 font-medium">Montant :</span>
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">{t('locataire_pages.paiements.amount_label', 'Montant')} :</span>
                   <strong className="text-base text-emerald-600 dark:text-emerald-400 font-bold">
                     {parseFloat(successDemande.montant).toLocaleString('fr-FR')} Ar
                   </strong>
@@ -205,7 +205,11 @@ export function DemandePaiementModal({
               <div className="bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-900/50 rounded-xl p-3.5 mb-5 text-xs text-blue-800 dark:text-blue-300 text-left flex gap-2.5 items-start">
                 <ShieldCheck size={18} className="flex-shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
                 <span>
-                  <strong>Note importante :</strong> Conformément aux règles de gestion, votre facture reste au statut "En attente" jusqu'à la validation définitive de la transaction par l'agence.
+                  <strong>{t('locataire_pages.paiements.important_note_label', 'Note importante :')}</strong>{' '}
+                  {t(
+                    'locataire_pages.paiements.important_note_text',
+                    'Conformément aux règles de gestion, votre facture reste au statut "En attente" jusqu\'à la validation définitive de la transaction par l\'agence.'
+                  )}
                 </span>
               </div>
 
@@ -223,7 +227,10 @@ export function DemandePaiementModal({
               <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/40 rounded-xl p-3 text-xs text-emerald-800 dark:text-emerald-300 flex gap-2.5 items-start">
                 <ShieldCheck size={18} className="flex-shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
                 <div>
-                  <strong>Règle de facturation :</strong> Le règlement des factures s'effectue dans l'<strong>ordre chronologique</strong>. La facture impayée la plus ancienne doit être réglée en priorité. Modes acceptés : exclusivement Mobile Money.
+                  <strong>{t('locataire_pages.paiements.billing_rule_label', 'Règle de facturation :')}</strong>{' '}
+                  {t('locataire_pages.paiements.billing_rule_prefix', "Le règlement des factures s'effectue dans l'")}
+                  <strong>{t('locataire_pages.paiements.billing_rule_strong', 'ordre chronologique')}</strong>
+                  {t('locataire_pages.paiements.billing_rule_suffix', '. La facture impayée la plus ancienne doit être réglée en priorité. Modes acceptés : exclusivement Mobile Money.')}
                 </div>
               </div>
 
@@ -255,21 +262,21 @@ export function DemandePaiementModal({
                         {selectedFacture.bien_titre}
                       </span>
                       <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold">
-                        Échéance prioritaire autorisée
+                        {t('locataire_pages.paiements.priority_due_badge', 'Échéance prioritaire autorisée')}
                       </span>
                     </div>
                     <div className="flex gap-4 mt-1.5 text-xs text-slate-500 dark:text-slate-400">
                       <span>
-                        Échéance : <strong className="text-slate-700 dark:text-slate-300">{selectedFacture.date_echeance ? new Date(selectedFacture.date_echeance).toLocaleDateString('fr-FR') : '-'}</strong>
+                        {t('locataire_pages.paiements.due_date_label', 'Échéance')} : <strong className="text-slate-700 dark:text-slate-300">{selectedFacture.date_echeance ? new Date(selectedFacture.date_echeance).toLocaleDateString(lang === 'en' ? 'en-US' : 'fr-FR') : '-'}</strong>
                       </span>
                       <span>
-                        Période : <strong className="text-slate-700 dark:text-slate-300">{selectedFacture.message_mois || 'Mois à venir'}</strong>
+                        {t('locataire_pages.paiements.period_label', 'Période')} : <strong className="text-slate-700 dark:text-slate-300">{selectedFacture.message_mois || t('locataire_pages.paiements.upcoming_month', 'Mois à venir')}</strong>
                       </span>
                     </div>
                   </div>
                 ) : (
                   <div className="p-3 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-500/20 rounded-lg text-xs">
-                    Aucune facture éligible pour le mois à venir n'a été trouvée.
+                    {t('locataire_pages.paiements.no_eligible_invoice', "Aucune facture éligible pour le mois à venir n'a été trouvée.")}
                   </div>
                 )}
               </div>
@@ -278,10 +285,10 @@ export function DemandePaiementModal({
               <div className="bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-900/50 rounded-xl p-3.5 sm:p-4 flex justify-between items-center">
                 <div>
                   <span className="text-[11px] text-indigo-700 dark:text-indigo-300 font-bold uppercase tracking-wider block">
-                    Montant exact de la facture
+                    {t('locataire_pages.paiements.exact_invoice_amount', 'Montant exact de la facture')}
                   </span>
                   <p className="m-0 text-xs text-indigo-600/80 dark:text-indigo-400/80">
-                    Conforme au loyer contractuel
+                    {t('locataire_pages.paiements.matches_contract_rent', 'Conforme au loyer contractuel')}
                   </p>
                 </div>
                 <div className="text-lg sm:text-xl font-extrabold text-indigo-900 dark:text-indigo-200">
@@ -384,7 +391,7 @@ export function DemandePaiementModal({
               {/* Champ Référence de transaction */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  {t('locataire_pages.paiements.ref_label', 'Référence ou ID de transaction Mobile Money')} <span className="text-slate-400 font-normal">(recommandé)</span>
+                  {t('locataire_pages.paiements.ref_label', 'Référence ou ID de transaction Mobile Money')} <span className="text-slate-400 font-normal">{t('locataire_pages.paiements.recommended_badge', '(recommandé)')}</span>
                 </label>
                 <input
                   type="text"

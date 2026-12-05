@@ -38,7 +38,7 @@ export function usePaiements(userId?: number) {
       setDemandes(dataDemandes || []);
       setFacturesEligibles(dataEligibles || []);
     } catch (err: any) {
-      setError(err.message || 'Une erreur inconnue est survenue');
+      setError(err.message || '__UNKNOWN_ERROR__');
     } finally {
       setLoading(false);
     }

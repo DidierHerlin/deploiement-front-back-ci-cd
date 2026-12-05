@@ -93,9 +93,18 @@ function LocataireContratContent() {
   );
 }
 
+function ContratPageFallback() {
+  const { t } = useTranslation();
+  return (
+    <div className="p-8 text-center text-slate-500">
+      {t("forms.loading", "Chargement...")}
+    </div>
+  );
+}
+
 export default function ContratPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-slate-500">Chargement...</div>}>
+    <Suspense fallback={<ContratPageFallback />}>
       <LocataireContratContent />
     </Suspense>
   );

@@ -35,3 +35,31 @@ export function formatDateFR(
   if (isNaN(d.getTime())) return '-'
   return d.toLocaleDateString('fr-FR', options)
 }
+
+const PROPERTY_TYPE_I18N_MAP: Record<string, { key: string; fallback: string }> = {
+  APPARTEMENT: { key: 'types.apartment', fallback: 'Appartement' },
+  MAISON: { key: 'types.house', fallback: 'Maison' },
+  STUDIO: { key: 'types.studio', fallback: 'Studio' },
+  VILLA: { key: 'types.villa', fallback: 'Villa' },
+  TERRAIN: { key: 'types.land_short', fallback: 'Terrain' },
+  BUREAU: { key: 'types.office', fallback: 'Bureau' },
+  COMMERCE: { key: 'types.commercial', fallback: 'Local commercial' },
+  LOCAL_COMMERCIAL: { key: 'types.commercial', fallback: 'Local commercial' },
+}
+
+/**
+ * Traduit un type de bien renvoyé par l'API (ex: APPARTEMENT, MAISON) via i18n.
+ */
+export function translatePropertyType(
+  type: string | null | undefined,
+  t: (path: string, fallback?: string) => string,
+  uppercase = false
+): string {
+  if (!type) {
+    return t('dashboard.common.not_specified', 'Non spécifié')
+  }
+  const normalized = type.trim().toUpperCase()
+  const mapping = PROPERTY_TYPE_I18N_MAP[normalized]
+  const translated = mapping ? t(mapping.key, mapping.fallback) : type
+  return uppercase ? translated.toUpperCase() : translated
+}
