@@ -25,7 +25,7 @@
     "title": "Fonctionnalités",
     "tenant_title": "Locataires",
     "tenant_badge": "Locataires",
-    "tenant_desc": "Réservez un bien, payez votre loyer et téléchargez vos quittances. ",
+    "tenant_desc": "Réservez un bien, payez votre loyer et téléchargez vos quittances.",
     "owner_title": "Propriétaires",
     "owner_badge": "Propriétaires",
     "owner_desc": "Publiez vos annonces, gérez vos baux et suivez vos revenus.",
@@ -35,7 +35,7 @@
   },
   "hero": {
     "badge": "Des logements sélectionnés pour vous",
-    "title_start": "Trouvez votre prochain",
+    "title_start": "Maison votre prochain",
     "title_highlight": "chez-vous",
     "title_end": "en toute simplicité",
     "subtitle": "Appartements, maisons et locaux commerciaux à louer ou à acheter, en toute transparence.",
